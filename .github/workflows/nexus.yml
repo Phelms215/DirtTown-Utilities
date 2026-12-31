@@ -1,0 +1,80 @@
+# Puts a new release on Nexus Mods: the zip of the release becomes the new main file, its text the changelog.
+# It runs when a release is published. By hand: Actions > Nexus Mods > Run workflow, with the tag of a release.
+# A version that is on Nexus already is left alone. The page itself (text, pictures) is never touched.
+name: Nexus Mods
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release to upload, such as v0.1.0
+        required: true
+permissions:
+  contents: read
+concurrency: nexus
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      API: https://api.nexusmods.com/v3
+      MOD_ID: "47764331299751"      # nexusmods.com/dirttown/mods/935
+      FILE_ID: "8779068"
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Get the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEXUS_KEY: ${{ secrets.NEXUSMODS_API_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "$NEXUS_KEY" ] || { echo "::error::The secret NEXUSMODS_API_KEY is missing"; exit 1; }
+          case "$TAG" in v[0-9]*) ;; *) echo "::error::$TAG does not look like v1.2.3"; exit 1;; esac
+          version="${TAG#v}"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.zip' -D release
+          zip=(release/*-"$version".zip)
+          [ ${#zip[@]} = 1 ] && [ -f "${zip[0]}" ] || { echo "::error::The release needs one zip that ends in -$version.zip"; exit 1; }
+          unzip -tq "${zip[0]}"
+          printf 'header = "apikey: %s"\n' "$NEXUS_KEY" | curl -sSf --retry 3 -K - "$API/mod-files/$FILE_ID/versions" > versions.json
+          if jq -e --arg v "$version" 'any(.data.versions[]; .version == $v)' versions.json > /dev/null; then
+            echo "::notice::$version is on Nexus Mods already, nothing to do"; echo "new=no" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # the changelog: the release text up to "Install", without its markdown
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json body --jq .body | tr -d '\r' | sed -e '/^\*\*Install/,$d' -e 's/[*`]\{2\}//g; s/`//g; s/^[-*] //' -e 's/\[\([^]]*\)\]([^)]*)/\1/g' -e '/^[[:space:]]*$/d' > changelog.txt
+          [ -s changelog.txt ] || echo "Version $version" > changelog.txt
+          end="END_$(openssl rand -hex 12)"
+          { echo "new=yes"; echo "version=$version"; echo "zip=${zip[0]}"
+            echo "before=$(jq -r '.data.versions | max_by(.position | tonumber) | .id' versions.json)"
+            echo "changelog<<$end"; cat changelog.txt; echo "$end"; } >> "$GITHUB_OUTPUT"
+      - name: Upload to Nexus Mods
+        id: nexus
+        if: steps.release.outputs.new == 'yes'
+        uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
+        with:
+          api_key: ${{ secrets.NEXUSMODS_API_KEY }}
+          mod_id: ${{ env.MOD_ID }}
+          file_id: ${{ env.FILE_ID }}
+          filename: ${{ steps.release.outputs.zip }}
+          version: ${{ steps.release.outputs.version }}
+          display_name: Utilities
+          changelog: ${{ steps.release.outputs.changelog }}
+          category: main
+          archive_existing_version: true
+          primary_mod_manager_download: true
+          allow_mod_manager_download: true
+          show_requirements_pop_up: true
+          update_mod_version: true
+      - name: Take the requirements over from the version before
+        if: steps.release.outputs.new == 'yes'
+        env:
+          NEXUS_KEY: ${{ secrets.NEXUSMODS_API_KEY }}
+          BEFORE: ${{ steps.release.outputs.before }}
+          NOW: ${{ steps.nexus.outputs.version_id }}
+        run: |
+          set -euo pipefail
+          key() { printf 'header = "apikey: %s"\n' "$NEXUS_KEY"; }
+          key | curl -sSf --retry 3 -K - "$API/mod-file-versions/$BEFORE/dependencies/ranges" |
+            jq '{dependency_definitions: [.dependency_definitions[] | {ranges: [.ranges[] | {min_version_id: (.min_version_id // .min_version.id), max_version_id: (.max_version_id // .max_version.id)}]}]}' > needs.json
+          key | curl -sSf --retry 3 -K - -X PUT -H 'Content-Type: application/json' --data @needs.json "$API/mod-file-versions/$NOW/dependencies/ranges"

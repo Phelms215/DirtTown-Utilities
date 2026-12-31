@@ -1,0 +1,78 @@
+# Whole dollars out of the company's money, when the Economy mod is installed. The player's own economy/prices.toml goes over it.
+[machines]                       # the company owns or hires each one
+util_service_van = 148000
+
+[goods]                          # paid for once
+util_service_loop = 640
+util_pole_bracket = 85
+util_pole_cabinet = 2900
+util_street_light = 780
+util_data_reel = 1450
+util_traffic_cabinet = 9800
+util_water_pipe = 95
+util_sewer_pipe = 70
+util_gas_pipe = 60
+util_fire_hydrant = 3400
+util_manhole_ring = 980
+util_manhole_top = 760
+util_manhole_cover = 340
+util_gas_main = 450
+util_trench_box = 7600
+util_offmap_source = 500
+util_offmap_receiver = 500
+
+[names]
+util_service_van = "Splicing van with bucket, 12 m"
+util_service_loop = "Service loop with splice box"
+util_pole_bracket = "Data bracket"
+util_pole_cabinet = "Traffic box for a pole"
+util_street_light = "Street light for a pole"
+util_data_reel = "Data cable, 4 reels of 150 m"
+util_traffic_cabinet = "Traffic box on its base"
+util_water_pipe = "Water pipe, 3 m"
+util_sewer_pipe = "Sewer pipe, 3 m"
+util_gas_pipe = "Gas pipe, 3 m"
+util_fire_hydrant = "Fire hydrant on the water main"
+util_manhole_ring = "Manhole ring on the sewer main"
+util_manhole_top = "Manhole top with iron frame"
+util_manhole_cover = "Manhole cover"
+util_gas_main = "Gas main marker"
+util_trench_box = "Trench box, 3 m"
+util_offmap_source = "Off-map source"
+util_offmap_receiver = "Off-map receiver"
+
+[about]
+util_service_van = "Park it by a splice box and you can open the box. Its bucket lifts one person to the top of a wood pole."
+util_service_loop = "A loop of spare cable with the splice box on it, in one piece. Bolt it on a pole or a tower leg. Every data cable you lead to it ends in its box."
+util_pole_bracket = "Holds data cable on a wood pole or on the leg of a tower."
+util_pole_cabinet = "Data cables end in it, and you join their lines in there."
+util_street_light = "Bolt it on a wood pole. It is lit when the wires of that pole have power."
+util_data_reel = "Run it from box to box, through the brackets on the way, and to a building."
+util_traffic_cabinet = "The town's data comes up in it. All your data cables begin here."
+util_water_pipe = "Lay it in a trench from the water main to a building, and cover it."
+util_sewer_pipe = "Lay it in a trench from a building to the sewer main, and cover it."
+util_gas_pipe = "Lay it in a trench from the gas main to a building, and cover it."
+util_fire_hydrant = "The town's water main is under it. Water pipe begins a meter behind it."
+util_manhole_ring = "The town's sewer is under it. Sewer pipe begins beside it."
+util_manhole_top = "Goes on a manhole ring."
+util_manhole_cover = "Closes the top of a manhole."
+util_gas_main = "The town's gas main is under it. Gas pipe begins a meter behind it."
+util_offmap_source = "Gives power, data, water and gas."
+util_offmap_receiver = "Takes power, data, water and gas. Sewer goes out through it."
+util_trench_box = "Two steel walls that stand in the trench. Lift it in with a chain on its four eyes."
+
+[needs]
+util_service_loop = "a standing pole or tower, and the splicing van"
+util_pole_bracket = "a standing pole or tower"
+util_pole_cabinet = "a standing pole, and the splicing van"
+util_street_light = "a wood pole with power on its wires"
+util_data_reel = "a traffic box, and brackets when it goes over poles"
+util_traffic_cabinet = "a crane that lifts 1.3 t, and the splicing van"
+util_water_pipe = "a water main"
+util_sewer_pipe = "a sewer main"
+util_gas_pipe = "a gas main"
+util_fire_hydrant = "a crane or an excavator with a chain"
+util_manhole_ring = "a crane that lifts 600 kg"
+util_manhole_top = "a crane that lifts 420 kg"
+util_manhole_cover = "a chain"
+util_trench_box = "an excavator or a crane that lifts 1.2 t"

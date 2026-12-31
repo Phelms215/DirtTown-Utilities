@@ -1,0 +1,113 @@
+# Which buildings take data, water, sewer and gas, and where. Any other mod can have a file like this in its own folder, named <its name>.places.toml:
+# then its buildings take part as well. Meters in the item's own model: +x left, +y up, +z forward, 0 is its foot.
+#   is     "building", "cabinet" (the town's data comes up in it), "main" (the town's pipe) or "steel" (its legs carry brackets)
+#   half   half as wide and half as long as it is, high: to its eaves. No cable goes through that
+#   gives  which of water, sewer and gas come from it, or go away through it, when it is no "main"
+#   data   where its data box hangs on the wall, hook: where the cable is tied over it, out: which way that wall looks
+#   water, sewer, gas   where the pipe is joined: under the ground and 1 m out from the wall, so that one can dig there
+
+# ---- ours
+[[place]]
+item = "util_traffic_cabinet"
+title = "Traffic box"
+is = "cabinet"
+data = [0, 1.05, 0.55]
+hook = [0, 0.05, 0.62]
+out = [0, 0, 1]
+
+[[place]]
+item = "util_fire_hydrant"
+title = "Water main"
+is = "main"
+water = [0, -0.6, -1.0]
+
+[[place]]
+item = "util_manhole_ring"
+title = "Sewer main"
+is = "main"
+sewer = [0, -0.6, 1.4]
+
+[[place]]
+item = "util_gas_main"
+title = "Gas main"
+is = "main"
+gas = [0, -0.6, -1.0]
+
+# The off-map boxes. Power for them is in src/offmap.cpp.
+[[place]]
+item = "util_offmap_source"
+title = "Off-map source"
+is = "cabinet"
+gives = ["water", "gas"]
+data = [0.55, 1.2, 0.62]
+hook = [0.55, 0.05, 0.68]
+out = [0, 0, 1]
+water = [-1.0, -0.6, -1.6]
+sewer = [0, -0.6, -1.6]
+gas = [1.0, -0.6, -1.6]
+
+[[place]]
+item = "util_offmap_receiver"
+title = "Off-map receiver"
+is = "building"
+half = [0.8, 0.6]
+high = 2.0
+gives = ["sewer"]
+data = [0.55, 1.2, 0.6]
+hook = [0.55, 1.9, 0.6]
+out = [0, 0, 1]
+water = [-1.0, -0.6, -1.6]
+sewer = [0, -0.6, -1.6]
+gas = [1.0, -0.6, -1.6]
+
+# ---- of the mod Lines & Power
+[[place]]
+item = "lp_house"
+title = "House"
+is = "building"
+half = [4, 3]
+high = 2.7
+data = [4.0, 1.4, 1.2]
+hook = [4.0, 2.5, 1.2]
+out = [1, 0, 0]
+water = [-2.5, -0.6, -4.0]
+sewer = [0, -0.6, -4.0]
+gas = [2.5, -0.6, -4.0]
+
+[[place]]
+item = "lp_workshop"
+title = "Workshop"
+is = "building"
+half = [7, 4.5]
+high = 4.4
+data = [7.0, 1.4, 1.2]
+hook = [7.0, 3.2, 1.2]
+out = [1, 0, 0]
+water = [-4.0, -0.6, -5.5]
+sewer = [0, -0.6, -5.5]
+gas = [4.0, -0.6, -5.5]
+
+# Steel towers: the middle line of each leg from below up, and which way its corner looks. In the model they lie, and +z looks up when they stand
+[[place]]
+item = "lp_tower_base"
+title = "Tower section"
+is = "steel"
+up = [0, 0, 1]
+legs = [
+   1.24, 2.44, -2.4,   0.99, 2.19, 3.6,   1,  1, 0,
+  -1.24, 2.44, -2.4,  -0.99, 2.19, 3.6,  -1,  1, 0,
+   1.24, 0.14, -2.4,   0.99, 0.39, 3.6,   1, -1, 0,
+  -1.24, 0.14, -2.4,  -0.99, 0.39, 3.6,  -1, -1, 0,
+]
+
+[[place]]
+item = "lp_tower_middle"
+title = "Tower section"
+is = "steel"
+up = [0, 0, 1]
+legs = [
+   0.99, 1.94, -3.0,   0.73, 1.68, 3.0,   1,  1, 0,
+  -0.99, 1.94, -3.0,  -0.73, 1.68, 3.0,  -1,  1, 0,
+   0.99, 0.14, -3.0,   0.73, 0.40, 3.0,   1, -1, 0,
+  -0.99, 0.14, -3.0,  -0.73, 0.40, 3.0,  -1, -1, 0,
+]

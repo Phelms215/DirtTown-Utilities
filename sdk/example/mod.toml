@@ -1,0 +1,21 @@
+name = "Utilities example"
+version = "0.1.0"
+author = "Phelms215"
+description = "Shows modders how to work with Utilities: a wash house that takes data and water and says whether it has them. Players do not need it."
+loader = "4.0"
+events = ["tick"]
+
+[[setting]]
+name = "wash house"
+default = "Ctrl+J"
+help = "Puts the wash house where you stand, or moves it there. Only its data box is drawn."
+
+[[setting]]
+name = "ask"
+default = "Ctrl+K"
+help = "Says what it has, or what is missing."
+
+[[setting]]
+name = "clear"
+default = "none"
+help = "Takes it away."

@@ -1,0 +1,57 @@
+name = "Utilities"
+version = "0.1.0"
+author = "Phelms215"
+description = "Data cable from box to box with a splicing van, water, sewer and gas pipe in the trench, trench boxes and street lights. A building has it or it doesn't."
+loader = "4.0"
+requires = ["dirttown_hand_tools"]
+events = ["tick", "frame"]
+
+[[setting]]
+name = "boom left"
+default = "J"
+help = "In the van's bucket: turns the boom."
+
+[[setting]]
+name = "boom right"
+default = "L"
+help = "In the van's bucket: turns the boom."
+
+[[setting]]
+name = "boom up"
+default = "I"
+help = "In the van's bucket: raises the boom."
+
+[[setting]]
+name = "boom down"
+default = "K"
+help = "In the van's bucket: lowers it."
+
+[[setting]]
+name = "boom longer"
+default = "."
+help = "In the van's bucket: slides the boom out."
+
+[[setting]]
+name = "boom shorter"
+default = ","
+help = "In the van's bucket: slides it in."
+
+[[setting]]
+name = "upper boom up"
+default = "O"
+help = "In the van's bucket: raises the second boom."
+
+[[setting]]
+name = "upper boom down"
+default = "U"
+help = "In the van's bucket: lowers it."
+
+[[setting]]
+name = "slow and careful"
+default = "B"
+help = "In the van's bucket: on and off."
+
+[[setting]]
+name = "stow everything"
+default = "P"
+help = "In the van's bucket: brings the boom home."
