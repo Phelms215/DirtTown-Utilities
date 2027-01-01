@@ -15,7 +15,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define PLANNER_API 4      // `version` in the table says which one the player has: ask it before you use what came later
+#define PLANNER_API 6      // `version` in the table says which one the player has: ask it before you use what came later
 
 // What a piece is doing. Planner only draws holograms for PLANNED ones.
 enum { PLAN_PLANNED = 0, PLAN_BUILT = 1, PLAN_DAMAGED = 2 };
@@ -121,7 +121,8 @@ typedef struct PlanForm {
     int size;
     const char* type;
     unsigned color;      // 0xRRGGBB, its own color. 0: its section's
-    // its sides, in its own space: x to its left, y up from its foot, z forward, from its middle. Returns how many. Null: a box of its size
+    // its sides, in its own space: x to its left, y up from its foot, z forward, from its middle. Returns how many. Null: a box of its size.
+    // Work it out from the piece and the plan alone: it is asked for again after the plan changed, not for each picture
     int (*faces)(const PlanPiece* piece, PlanFace* out, int most);
 } PlanForm;
 
@@ -178,10 +179,47 @@ typedef struct PlanSite {
 //                        walls, without the option "overhang"
 //   PLAN_OPENING         at is the middle of its lower edge, on the middle line of the wall. at[1] has the sill in it already: it is the foot of the wall + "sill".
 //                        x runs along the wall and z points out of its side, but whether that is outdoors Planner does not know
-//   PLAN_ON_WALL         at is the middle of its lower edge, half its length out from the wall. z points away from the wall
+//   PLAN_ON_WALL         at is the middle of its lower edge, half its length out from the wall, or from the facade it was put on. z points away from the wall
 //   PLAN_ON_SIDE         at is the foot of the wall, at the middle of its length, half its own thickness out from it. z points away from the wall. What it covers: Faces
 //   PLAN_ON_CEILING      at is the middle of its lower side. Its top is against the ceiling
 //   PLAN_UPRIGHT         a wall has no place of its own, at is 0: see Line, or read its two ends with Piece(ends[0]) and Piece(ends[1])
+//   PLAN_RUN             has none either. Piece(ends[0]) and Piece(ends[1]) are both ends of its middle line. Where the player clicked on a wall, a floor or a ceiling that line is half its
+//                        thickness, at least 2 cm, and 1 cm more away from it. Size's length is from end to end, up and down as well (since version 5)
+// On the second story it is all the same: at[1] of a wall's foot is the top of the floor it stands on
+
+// ---- since version 5: stairs, and the openings they leave in the floor above
+// Stairs that reach a floor (PLAN_ON_TOP without a PlanForm that gives its faces) from below leave an opening in it: as wide as each flight, and long enough for 2.03 m of headroom under its edge.
+// It is never kept anywhere, but worked out from where both are: so it goes along with the stairs. Faces and Needs of the floor know it
+typedef struct PlanGap { double at[2]; double wide, lng; uint32_t cause; } PlanGap;      // a rectangle in the floor's own space: x and z of its middle, from the floor's middle. wide is along x, lng along z.
+                                                                  // cause: the stairs. Stairs with a turn have more than one, side by side and never over each other. For stairs that stand
+                                                                  // turned against the floor it is one: the smallest rectangle along the floor's sides that the opening fits in
+
+// The way up, from the bottom. A step is a riser and the tread behind it. Where a flight ends at a landing, one more riser of the same height goes up to that
+typedef struct PlanFlight { double at[3]; float yaw; double wide, run, rise; int steps; } PlanFlight;      // at: the middle of the foot of its first riser, on the map. yaw: the way one walks up.
+                                                                  // run and rise: of one step. The top of tread i, from 0, is at[1] + rise * (i + 1), and it reaches from run * i to run * (i + 1)
+typedef struct PlanLanding { double at[3]; float yaw; double wide, lng; } PlanLanding;      // at: the middle of its top. yaw: the way one comes up to it. wide is across that, lng along it
+
+// Makes a kind of yours stairs: floors above leave an opening for it, and its option "height" is set to reach the floor when the player puts it below one. Tell the kind first.
+// Both give what Flights and Landings do, for a piece that may still be in the player's hand: work it out from its at, its yaw and Size
+typedef struct PlanClimb {
+    int size;
+    const char* type;
+    int (*flights)(const PlanPiece* piece, PlanFlight* out, int most);
+    int (*landings)(const PlanPiece* piece, PlanLanding* out, int most);      // null: it has none
+} PlanClimb;
+
+// ---- since version 6: stakes. For a line that lies in a trench, say so with Trench below, and Planner offers "Set the stakes" for it by itself
+// Planner puts the game's own grade sticks along a line you give it, or around a pad, at the heights you give. The player turns on Hold grade and digs to them.
+// The game has eight colors of sticks, and one set takes a whole color that is empty, or more when the line is very long or winds back on itself. Sticks of the player are
+// never touched, and of its own Planner only pulls those that stand exactly as it put them
+enum { PLAN_STAKES_LINE = 0, PLAN_STAKES_PAD = 1 };
+typedef struct PlanStakes {
+    int size;                                                     // sizeof(PlanStakes)
+    const char* key;                                              // your own name for this set, "mymod.trench.12": the same key again replaces it. It is kept with the plan
+    const char* name;                                             // what the player reads: "Water main". null: the key
+    int kind;                                                     // PLAN_STAKES_LINE: along `points`, in turn. Level across to both sides, there is no width. PLAN_STAKES_PAD: `points` are its corners
+    const PlanPoint* points; int count;                           // y is the height to grade to, in meters on the map: for a trench, its bottom. Up to 20000. Planner picks the places between them by itself, so give as many as you have
+} PlanStakes;
 
 typedef struct PlannerApi {
     int version;
@@ -252,6 +290,19 @@ typedef struct PlannerApi {
     // and what is put nowhere comes under a tab with the name of its section. order: the least comes first. Planner's own: foundations 10, exterior 20, interior 30, site 90
     int (*Tab)(const char* path, const char* title, int order);   // names a tab, or names it again. 0: the log says what is wrong with it
     int (*Under)(const char* type, const char* paths);            // where a kind is, more than one with a comma between: "exterior/stairs, interior/stairs". 0: there is no such kind, or no such path
+
+    // ---- since version 5, Planner 0.4.0
+    int (*Gaps)(uint32_t id, PlanGap* out, int most);             // the openings that stairs leave in this floor. Returns how many. 0 for all that is no floor
+    int (*Flights)(uint32_t id, PlanFlight* out, int most);       // of stairs, from the bottom up. Returns how many. 0: these are no stairs. A ramp has no steps, so it has none
+    int (*Landings)(uint32_t id, PlanLanding* out, int most);     // of stairs: number i is between flights i and i + 1
+    int (*Climb)(const PlanClimb* climb);                         // 0: the log says what is wrong with it
+
+    // ---- since version 6, Planner 0.5.0
+    int (*CanStake)(void);                                        // 0: not on this version of the game. The three below then do nothing
+    int (*Stake)(const PlanStakes* stakes, char* why, int n);     // 1: they go in during the next ticks. 0: nothing was touched, and `why` is a sentence for the player
+    int (*Staked)(const char* key);                               // how many stand as they were set. Below 0: so many are still to be set. 0: none, or the player moved or pulled them all
+    int (*Trench)(const char* type, double depth);                // lines of this kind lie in a trench whose bottom is `depth` m under the ground (0.1 to 10). 0: there is no such kind, or it is no line
+    int (*Unstake)(const char* key);                              // pulls them again. Returns how many. What the player moved stays
 } PlannerApi;
 
 typedef const PlannerApi* (*PlannerGetFn)(int version);

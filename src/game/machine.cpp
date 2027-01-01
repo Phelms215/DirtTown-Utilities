@@ -69,7 +69,7 @@ static Rows RowsOf(Kind k) {                                       // a [[ram]] 
     switch (k) {
     case BODY:  return { B->spec_bodies, 0x1D0, 0 };
     case JOINT: return { B->spec_joints, 0x100, 0 };
-    case LEVER: return { B->spec_levers, 0xF8, 0 };
+    case LEVER: return { B->spec_levers, B->lever_size, 0 };
     default:    return { B->spec_joints, 0x100, 0x70 };
     }
 }
@@ -171,6 +171,7 @@ struct Watch {
     ULONGLONG heard;
     int steps, rams;
     double speed;
+    const void* input;                                             // of the step it is taking. null: not seen yet
     uint32_t down, pressed;                                        // a bit for each lever
     Ask ram[RAMS];
 };
@@ -266,14 +267,14 @@ static void Drive(uintptr_t m, const Ask& a) {
     At<uint8_t>(asked.p + (size_t)a.ram) = 1;
     if ((uint64_t)a.ram < loose.n) At<uint8_t>(loose.p + (size_t)a.ram) = 0;
 }
-static void After(Watch& w, void* world, float dt, const void* input) {
+static void Read(Watch& w, void* world, float dt, const void* input) {      // what is known only while it takes its step
     const uintptr_t m = w.m;
     w.steps++;
     Face f = FaceOf(m);
     f.world = world; f.input = input; f.dt = dt;
     const double v = Method<double (*)(const Face*)>(B->speed)(&f);
     w.speed = std::isfinite(v) ? v : 0;
-    for (int i = 0; i < 32; i++) {
+    for (int i = 0; input && i < 32; i++) {
         const uintptr_t row = Row(m, LEVER, i);
         if (!row) break;
         if (!At<uint8_t>(row + PRESS)) continue;
@@ -282,32 +283,86 @@ static void After(Watch& w, void* world, float dt, const void* input) {
         if (down && !(w.down & bit)) w.pressed |= bit;
         w.down = down ? w.down | bit : w.down & ~bit;
     }
+}
+static void After(Watch& w, void* world, float dt, const void* input, bool lists) {
+    const uintptr_t m = w.m;
+    Read(w, world, dt, input);
     if (At<uint8_t>(m + B->copy)) { w.rams = 0; return; }
     const ULONGLONG now = GetTickCount64();
     for (int k = 0; k < w.rams;) {
         Ask& a = w.ram[k];
         const bool fresh = now - a.at <= STALE;
-        if (fresh) Drive(m, a);
+        if (fresh && lists) Drive(m, a);
         if (!fresh || --a.left <= 0) a = w.ram[--w.rams];
         else k++;
     }
 }
+static Watch* Known(uintptr_t m) {                                 // under the lock and guarded
+    const uintptr_t s = At<uintptr_t>(m + B->spec);
+    for (int i = 0, n = watched.load(); i < n; i++) if (watch[i].m == m && watch[i].spec == s) return &watch[i];
+    return nullptr;
+}
 static bool Guarded(uintptr_t m, void* world, float dt, const void* input) {
     __try {
-        const uintptr_t s = At<uintptr_t>(m + B->spec);
-        for (int i = 0, n = watched.load(); i < n; i++)
-            if (watch[i].m == m && watch[i].spec == s) { After(watch[i], world, dt, input); break; }
+        if (Watch* w = Known(m)) After(*w, world, dt, input, true);
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 static void (*orig_step)(uintptr_t, void*, float, const void*);
 static std::atomic<bool> broken{ false };
+static void Broke() {
+    if (!broken.exchange(true)) ml->Log(mod, "driving a machine failed. Its rams are left to its script until the game is started again");
+}
 static void Step(uintptr_t m, void* world, float dt, const void* input) {
     orig_step(m, world, dt, input);
     if (!watched.load() || broken.load()) return;
     bool fine;
     { const Locked l; fine = Guarded(m, world, dt, input); }
-    if (!fine && !broken.exchange(true)) ml->Log(mod, "driving a machine failed. Its rams are left to its script until the game is started again");
+    if (!fine) Broke();
+}
+
+// ---- the same where the game has no call for the script: what we ask goes straight to the ram, and the lists stay as they are
+static bool GuardedRam(uintptr_t m, uint64_t joint, const void* input, uint32_t* asked, float* ask, float* rate) {
+    __try {
+        Watch* w = Known(m);
+        if (!w) return true;
+        w->input = input;
+        if (At<uint8_t>(m + B->copy)) return true;
+        const ULONGLONG now = GetTickCount64();
+        for (int k = 0; k < w->rams; k++) {
+            const Ask& a = w->ram[k];
+            if ((uint64_t)a.ram == joint && now - a.at <= STALE) { *asked = 1; *ask = a.ask; *rate = a.rate; }
+        }
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+static bool GuardedEnd(uintptr_t m, void* world, float dt) {
+    __try {
+        if (Watch* w = Known(m)) {
+            const void* input = w->input;
+            w->input = nullptr;                                    // it is gone when the step is over
+            After(*w, world, dt, input, false);
+        }
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+static float (*orig_ram)(uintptr_t, uint64_t, uint32_t, float, float, const void*, float, float*, float*);
+static void (*orig_end)(uintptr_t, void*, float);
+static std::atomic<bool> both{ false };                            // one of the two alone changes nothing
+static float RamStep(uintptr_t m, uint64_t joint, uint32_t asked, float ask, float rate, const void* input, float dt, float* a, float* b) {
+    if (both.load() && watched.load() && !broken.load()) {
+        bool fine;
+        { const Locked l; fine = GuardedRam(m, joint, input, &asked, &ask, &rate); }
+        if (!fine) Broke();
+    }
+    return orig_ram(m, joint, asked, ask, rate, input, dt, a, b);
+}
+static void EndStep(uintptr_t m, void* world, float dt) {
+    orig_end(m, world, dt);
+    if (!both.load() || !watched.load() || broken.load()) return;
+    bool fine;
+    { const Locked l; fine = GuardedEnd(m, world, dt); }
+    if (!fine) Broke();
 }
 
 static bool Off(const char* why, const char* what) {
@@ -327,15 +382,19 @@ bool Init(const MLApi* api, const char* name) {
         if (At<uintptr_t>((uintptr_t)ml->game + b->face + a.s.at) != (uintptr_t)ml->game + a.s.fn.rva || !Matches(ml->game, a.s.fn))
             return Off("machines: off, the game's %s method is not what was expected", a.what);
     const struct { const char* what; const Routine& r; } all[] = {
-        { "machine step", b->step_fn }, { "fill bytes", b->fill_bytes }, { "fill numbers", b->fill_floats }, { "alloc", b->alloc }, { "free", b->release } };
+        { "machine step", b->step_fn }, { "fill bytes", b->fill_bytes }, { "fill numbers", b->fill_floats }, { "alloc", b->alloc }, { "free", b->release },
+        { "ram", b->ram_fn }, { "end of the step", b->end_fn } };
     for (const auto& a : all) if (!Matches(ml->game, a.r)) return Off("machines: off, the game's %s routine is not what was expected", a.what);
-    for (const Routine& r : b->seen) if (!Matches(ml->game, r)) return Off("machines: off, %s", "the game does not keep its machines the way it was expected");
+    for (const Routine& r : b->seen) if (r.bytes && !Matches(ml->game, r)) return Off("machines: off, %s", "the game does not keep its machines the way it was expected");
 
     B = b;                                                         // before the hook: a step may come at once
-    if (!ml->HookCall(mod, b->step.site, b->step.target, (void*)&Step, (void**)&orig_step)) {
+    const bool hooked = b->step.site ? ml->HookCall(mod, b->step.site, b->step.target, (void*)&Step, (void**)&orig_step) != 0
+        : ml->HookCall(mod, b->ram.site, b->ram.target, (void*)&RamStep, (void**)&orig_ram) != 0 && ml->HookCall(mod, b->end.site, b->end.target, (void*)&EndStep, (void**)&orig_end) != 0;
+    if (!hooked) {
         B = nullptr;
         return Off("machines: off, %s could not be hooked", "the machine's step");
     }
+    both = !b->step.site;
     return true;
 }
 }

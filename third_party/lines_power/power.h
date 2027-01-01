@@ -2,9 +2,11 @@
 //
 // Lines & Power has poles, wires, transformers, generators and buildings that take power. With this header your mod can
 //   - have buildings that take power: the player leads a service cable to them, just as to a house
+//   - ask which power hookups the player has put on their own buildings, and whether those have power
 //   - have sources that give it, on a cable like a generator or on the line like a grid supply
 //   - ask what stands and hangs on the map, and what is live
 //   - hang something of its own on the poles, such as fiber, and know where that spot is
+//   - list the lamps that are on: where each shines from, which way, how far and how wide; and have lamps of its own in that list
 //   - be told when the power comes and goes, when a pole stands or falls, and when a wire goes up or comes down
 //
 // Power is a plain yes or no: a building has it or it has not. There is no limit to what one source or transformer feeds.
@@ -20,7 +22,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define POWER_API 1
+#define POWER_API 3      // `version` in the table says which one the player has: ask it before you use what came later
 
 // A building of yours that takes power. Its places are given from `at`, along its own axes: left, up, forward.
 typedef struct PowerBuilding {
@@ -50,7 +52,7 @@ typedef struct PowerSource {
     int no_card;
 } PowerSource;
 
-// How one of these does. State also answers for our own houses, workshops, generators and supplies, by the ids that cables and wires name.
+// How one of these does. State also answers for our own houses, workshops, power hookups, road lights, generators and supplies, by the ids that cables and wires name.
 typedef struct PowerState {
     int has;             // building: 1, it has power. Source: 1, it gives power
     int live;            // there is power on its cable or its wires, whatever its own breaker does
@@ -95,7 +97,7 @@ typedef struct PowerTransformer {
 // A service cable that is connected at both ends.
 typedef struct PowerCable {
     uint32_t id;
-    uint32_t from, to;   // a transformer, generator or source; a building
+    uint32_t from, to;   // a transformer, generator or source; a building or a road light. From road light to road light it is either way round
     double metres;
     int live;
 } PowerCable;
@@ -132,6 +134,34 @@ typedef struct PowerNews {
     const char* key;     // of your building, source or clamp, else "". Yours to read until you return
     uint32_t ends[2];    // of a wire
 } PowerNews;
+
+// ---- since version 2
+// Where a building the player builds gets its power: a meter on its outside wall, or for a factory its own transformer and switchgear beside it. Each goes with a breaker box
+// inside, which belongs to whoever draws that: look for a hookup of its sort near it
+enum { POWER_HOUSE = 0, POWER_SHOP = 1, POWER_WAREHOUSE = 2, POWER_FACTORY = 3 };      // 200, 400, 1200 and 3000 A
+typedef struct PowerHookup {
+    uint32_t id;         // the same number over a save
+    uint32_t plan;       // Planner's piece it is, or 0
+    int sort;            // POWER_HOUSE ...
+    double at[3];        // its foot. A factory's: the middle of all of it, on the ground
+    float yaw;           // it looks out from the wall
+    int set;             // 1: it is up and fastened
+    int has;             // 1: it gives power to the building now, its main breaker included
+    char title[64];
+    char why[96];        // when it gives none: what is missing, for the player to read
+} PowerHookup;
+
+// ---- since version 3
+// One lamp that is on. The game has no night yet, so these light nothing up so far: they are for whoever wants to do so, and for later.
+// A light with several lamps, such as the light trailer, is in the list once for each
+typedef struct PowerLamp {
+    uint32_t id;         // of the light. Yours: a number of your own, the same each time
+    char kind[24];       // "light_trailer", "road_light", "flood_light", "wall_lantern", "post_lamp", "path_light", or what another mod calls its own
+    double at[3];        // it shines from here
+    float to[3];         // that way. Length 1
+    float reach;         // so many meters
+    float wide;          // the opening angle of its light, in degrees from one side to the other
+} PowerLamp;
 
 typedef struct PowerApi {
     int version;
@@ -171,6 +201,15 @@ typedef struct PowerApi {
     // ---- being told
     // One callback for each mod, null for none. It is called at the end of our tick, when nothing of ours is half done: you may call anything here from it
     int (*Tell)(const char* mod, void (*told)(uintptr_t site, const PowerNews* news));
+
+    // ---- since version 2, Lines & Power 0.2.0
+    int (*Hookups)(PowerHookup* out, int most);                   // those that stand on the map, also one that is not whole yet. Returns how many
+
+    // ---- since version 3, Lines & Power 0.3.0
+    int (*Lamps)(PowerLamp* out, int most);                       // every lamp that is on now, also those other mods have handed in. Returns how many
+    // All lamps of your mod that are on now, in place of those you handed in before. 0 of them: none is on. Call it when one goes on or off or moves,
+    // and again when Opened() has changed: a map begins without any. 1: taken. 0: none was, and Why says why
+    int (*Shine)(uintptr_t site, const char* mod, const PowerLamp* lamps, int count);
 } PowerApi;
 
 typedef const PowerApi* (*PowerGetFn)(int version);
@@ -182,6 +221,6 @@ typedef const PowerApi* (*PowerGetFn)(int version);
 static inline const PowerApi* PowerBind(void) {
     HMODULE h = GetModuleHandleA("lines_power.dll");
     PowerGetFn get = h ? (PowerGetFn)(void*)GetProcAddress(h, "PowerGet") : 0;
-    return get ? get(POWER_API) : 0;
+    return get ? get(1) : 0;                                      // an older one answers as well
 }
 #endif

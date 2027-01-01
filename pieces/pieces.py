@@ -53,7 +53,8 @@ shape = [
 '''
 # What the station sells. The other items tools/models.py makes have no work in the mod yet, so they stay out
 SOLD = ('service_van service_loop pole_bracket pole_cabinet street_light data_reel traffic_cabinet water_pipe sewer_pipe gas_pipe '
-        'fire_hydrant manhole_ring manhole_top manhole_cover gas_main trench_box offmap_source offmap_receiver').split()
+        'fire_hydrant manhole_ring manhole_top manhole_cover gas_main trench_box offmap_source offmap_receiver '
+        'handhole water_valve gas_valve water_meter gas_meter catch_basin gas_regulator').split()
 
 OFFMAP = '''# Written by pieces/pieces.py: change it there. +x left, +y up, +z forward, the ground at y = 0.
 name = "%s"
@@ -118,6 +119,7 @@ def make(top):
     for name, bracket, off in (('pole', 'pole_bracket_hung', pole), ('tower', 'tower_bracket_hung', leg)):
         b = moved(model(bracket), OUT, (0, 0, -off)); put(name + '_bracket_piece', b)
         put(name + '_loop_piece', b + moved(model('service_loop_hung'), OUT, (0, strand[1], strand[0] - off)))
+    put('tower_hanger_piece', moved(model('tower_hanger_hung'), OUT))
     box = f['pole_cabinet']; back = (0, 0, -box['fits']); put('pole_box_piece', moved(model('pole_cabinet_hung'), by=back))
     hinge = [box['hinge']['at'][k] - box['mount']['at'][k] for k in range(3)]
     put('pole_box_open_piece', moved(model('pole_cabinet_open'), by=back) + moved(model('pole_cabinet_door'), about_y(box['door_open_deg']), (hinge[0], hinge[1], hinge[2] - box['fits'])))
@@ -128,6 +130,7 @@ def make(top):
         put(kind + '_pipe_piece', moved(item(kind + '_pipe'), by=(0, -f[kind + '_pipe']['radius'], 0)))
         for fit in ('coupling', 'elbow', 'tee'): put(f'{kind}_{fit}_piece', moved(item(f'{kind}_{fit}'), by=(0, -f[f'{kind}_{fit}']['pipe_a']['at'][1], 0)))
         put(kind + '_bar', [tuple((v[0] / 2, v[1] / 2, *v[2:6], *col, 255) for v in t) for t in bar])
+    put('valve_stem', [tuple((v[0] / 2, v[1] / 2, *v[2:6], 58, 62, 67, 255) for v in t) for t in bar])
     GREY, DARK, STEEL, YELLOW = (150, 156, 158), (52, 57, 62), (178, 184, 188), (246, 196, 40)
     p = Part('body')                                                            # the data box on a building's wall: its back on the wall, z away from it
     p.cbox((0, 0, .05), (.13, .17, .05), GREY, .012, 0); p.box((0, 0, .102), (.112, .150, .003), STEEL); p.tube((.085, -.02, .104), (.085, -.02, .118), .014, DARK, 10); p.tube((0, .17, .05), (0, .23, .05), .022, DARK, 10)
@@ -143,7 +146,7 @@ def make(top):
         base = x.rsplit('.', 1)[0]
         if x != 'mod.toml' and x.endswith(('.toml', '.mesh')) and base not in keep and base != 'util_service_van_rig': os.remove(f'{S}/{x}')
     with open(f'{S}/mod.toml', 'w') as o: o.write(head.rstrip() + '\n' + ''.join('\n[[item]]\nid = "util_%s"\nfile = "util_%s.toml"\n' % (n, n) for n in SOLD))
-    for x in ('data_reel_bare', 'handhole_lid', 'handhole_open', 'house_box_lid', 'house_box_open', 'pole_bracket_hung', 'tower_bracket_hung', 'pole_cabinet_door', 'pole_cabinet_hung', 'pole_cabinet_open', 'service_loop_hung',      # drawn into the pieces, or not used
+    for x in ('data_reel_bare', 'handhole_lid', 'handhole_open', 'house_box_lid', 'house_box_open', 'pole_bracket_hung', 'tower_bracket_hung', 'tower_hanger_hung', 'pole_cabinet_door', 'pole_cabinet_hung', 'pole_cabinet_open', 'service_loop_hung',      # drawn into the pieces, or not used
               'splice_closure_open', 'splice_closure_shut', 'street_light_hung', 'street_light_glow', 'traffic_cabinet_door', 'traffic_cabinet_open'): os.path.exists(f'{M}/util_{x}.mesh') and os.remove(f'{M}/util_{x}.mesh')
 if __name__ == '__main__':
     if len(sys.argv) != 2: sys.exit(__doc__)

@@ -28,8 +28,8 @@ static_assert(sizeof(Range) == 0x2C);
 
 static uintptr_t ModelAt(uintptr_t site, int i) {                  // they sit two to a block in a std::deque
     const uintptr_t d = site + B->models;
-    const int64_t n = int64_t(At<uintptr_t>(d) - At<uintptr_t>(d + 8)) / 0xC0 + i;
-    return At<uintptr_t>(At<uintptr_t>(d + 0x18) + (n >> 1) * 8) + (n & 1) * 0xC0;
+    const int64_t n = int64_t(At<uintptr_t>(d) - At<uintptr_t>(d + 8)) / B->model_size + i;
+    return At<uintptr_t>(At<uintptr_t>(d + 0x18) + (n >> 1) * 8) + (n & 1) * B->model_size;
 }
 static void Append(uintptr_t site, const Item& it) {
     uintptr_t& list = At<uintptr_t>(site + B->items);

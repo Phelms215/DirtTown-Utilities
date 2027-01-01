@@ -20,6 +20,13 @@ util_gas_main = 450
 util_trench_box = 7600
 util_offmap_source = 500
 util_offmap_receiver = 500
+util_handhole = 380
+util_water_valve = 240
+util_gas_valve = 260
+util_water_meter = 310
+util_gas_meter = 340
+util_catch_basin = 720
+util_gas_regulator = 8400
 
 [names]
 util_service_van = "Splicing van with bucket, 12 m"
@@ -40,6 +47,13 @@ util_gas_main = "Gas main marker"
 util_trench_box = "Trench box, 3 m"
 util_offmap_source = "Off-map source"
 util_offmap_receiver = "Off-map receiver"
+util_handhole = "Handhole"
+util_water_valve = "Water shutoff valve"
+util_gas_valve = "Gas shutoff valve"
+util_water_meter = "Water meter"
+util_gas_meter = "Gas meter"
+util_catch_basin = "Catch basin"
+util_gas_regulator = "Regulator station"
 
 [about]
 util_service_van = "Park it by a splice box and you can open the box. Its bucket lifts one person to the top of a wood pole."
@@ -60,6 +74,13 @@ util_gas_main = "The town's gas main is under it. Gas pipe begins a meter behind
 util_offmap_source = "Gives power, data, water and gas."
 util_offmap_receiver = "Takes power, data, water and gas. Sewer goes out through it."
 util_trench_box = "Two steel walls that stand in the trench. Lift it in with a chain on its four eyes."
+util_handhole = "Goes into the ground, its lid level with it. Buried data cables end in it, and you join their lines in there."
+util_water_valve = "Goes into a water pipe in an open trench. You open and shut it at its lid, also after the trench is filled."
+util_gas_valve = "Goes into a gas pipe in an open trench. You open and shut it at its lid, also after the trench is filled."
+util_water_meter = "Goes where the water pipe comes to a building, and shows whether it runs."
+util_gas_meter = "Goes where the gas pipe comes to a building, and shows whether it runs."
+util_catch_basin = "A concrete box with a grate, for the ground beside a road. Sewer pipe leads from it to the sewer main."
+util_gas_regulator = "Goes between the gas main and the pipe of the street. Gas works without one as well."
 
 [needs]
 util_service_loop = "a standing pole or tower, and the splicing van"
@@ -76,3 +97,10 @@ util_manhole_ring = "a crane that lifts 600 kg"
 util_manhole_top = "a crane that lifts 420 kg"
 util_manhole_cover = "a chain"
 util_trench_box = "an excavator or a crane that lifts 1.2 t"
+util_handhole = "an excavator or a crane with a chain, and the splicing van"
+util_water_valve = "a water pipe in an open trench"
+util_gas_valve = "a gas pipe in an open trench"
+util_water_meter = "a building that takes water"
+util_gas_meter = "a building that takes gas"
+util_catch_basin = "a hole 80 cm deep, and a crane or an excavator that lifts 700 kg"
+util_gas_regulator = "a crane or an excavator that lifts 900 kg"

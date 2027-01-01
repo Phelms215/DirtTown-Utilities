@@ -3,7 +3,7 @@
 and figures.toml. Metres, +x left, +y up, +z forward."""
 import os, sys, tomllib
 sys.dont_write_bytecode = True
-import goods, sounds, van
+import fittings, goods, sounds, van
 MOD = 'format = 2\nid = "utilities"\nname = "Utilities"\nauthor = "Phelms215"\nversion = 1\n'
 
 def val(a):
@@ -26,7 +26,7 @@ def build(top):
     for d in (mod, store):
         os.makedirs(d, exist_ok=True)
         for f in os.listdir(d): f.startswith('util_') and os.remove(f'{d}/{f}')
-    made = [van.make(store)] + goods.make(store, mod); sounds.make(store)
+    made = [van.make(store)] + goods.make(store, mod) + fittings.make(store, mod); sounds.make(store)
     with open(f'{mod}/figures.toml', 'w') as f: f.write(figures(made))
     with open(f'{store}/mod.toml', 'w') as f: f.write(MOD + ''.join('\n[[item]]\nid = "%s"\nfile = "%s.toml"\n' % (T.item, T.item) for T in made))
     return made

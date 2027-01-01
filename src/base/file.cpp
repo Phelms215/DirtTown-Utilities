@@ -82,11 +82,15 @@ bool Keep(const std::string& own, const std::string& left, const std::string& te
     if (left.empty()) SaveSafely(spare, text, &no); else if (SaveSafely(spare, text, &no)) Remove(left); else Move(left, spare);
     return false;
 }
+static const char* const BEFORE[] = { "", ".before1", ".before2", ".before3", ".before4", ".before5" };
+void SetBack(const std::string& path) {
+    Remove(path + BEFORE[5]); for (size_t i = 5; i; i--) Move(path + BEFORE[i - 1], path + BEFORE[i]);
+}
 std::string Latest(const std::string& own, const std::string& fresh, const std::string& save) {
     const auto time = [](const std::string& f, fs::file_time_type* t) { std::error_code e; *t = fs::last_write_time(P(f), e); return !e; };
     fs::file_time_type best{}, t{}, saved{}; std::string is = own; bool any = time(own, &best);
     if (const std::string s = own + ".spare"; time(s, &t) && (!any || t >= best)) { best = t; is = s; any = true; }
-    if (time(save, &saved) && time(fresh, &t) && t <= saved && (!any || (is == own ? t >= best : t > best))) is = fresh;
+    if (time(save, &saved)) for (const char* b : BEFORE) if (time(fresh + b, &t) && t <= saved) { if (!any || (is == own ? t >= best : t > best)) is = fresh + b; break; }      // the youngest that is older than the save
     return is;
 }
 }

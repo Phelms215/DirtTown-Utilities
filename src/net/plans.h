@@ -15,7 +15,7 @@ struct Sort {
     const char* item; double each;                                 // what it takes: one, or one for every `each` meters of a line
     looks::Look look;
     double up = 0;                                                 // HANG: m over the ground
-    const char* set = nullptr;                                     // the item that stands there when it is built. Null: nothing builds it yet
+    const char* set = nullptr;                                     // the item that is there when it is built. Null: a line, which is laid
 };
 const std::vector<Sort>& All();
 const Sort* Of(const std::string& type);

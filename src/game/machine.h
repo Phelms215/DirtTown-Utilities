@@ -38,6 +38,7 @@ bool Lever(uintptr_t m, const char* name, double* out);           // a toggle: 1
 bool Occupied(uintptr_t m);                                       // of a hitched trailer: does its tow vehicle have a driver
 
 // These two are read while the machine takes its step, so they start with the first time they are asked for
+// On the staging5 game a press is only seen on a machine that has a ram
 bool Pressed(uintptr_t m, const char* name);                      // a control of kind "press": true once for each press
 double Speed(uintptr_t m);                                        // m/s forward, less than 0 backwards
 

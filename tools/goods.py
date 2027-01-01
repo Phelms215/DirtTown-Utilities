@@ -130,6 +130,15 @@ def service_loop(p):
         p.box((0, (CASE_Y + CASE_R - .012) / 2 + .003, e * .16), (.0045, -(CASE_Y + CASE_R - .012) / 2, .011), GALV); p.cbox((0, .004, e * .16), (.017, .022, .024), GALV, .005, 2); bolt(p, (.017, .004, e * .16), (1, 0, 0), .009, .010)
     closure(p, (0, CASE_Y, 0))
 
+def clamp(p, x, y):                                                         # the strand lies in it along z
+    for e in (1, -1): p.cbox((x, y + e * .021, 0), (.032, .015, .085), GALV, .007, 2)
+    for z in (-.055, 0, .055): p.tube((x + .020, y - .061, z), (x + .020, y + .050, z), .0065, STEEL, 6); bolt(p, (x + .020, y + .036, z), (0, 1, 0), .012, .010); bolt(p, (x + .020, y - .062, z), (0, 1, 0), .012, .012)
+def arm(p, x0, x1, hook=.211):                                                  # hook: where the first of its two hooks is: hung.cpp ties cables in them
+    p.box((x0 + .006, 0, 0), (.008, .085, .040), GALV); p.box(((x0 + x1) / 2, -.052, 0), ((x1 - x0) / 2 + .02, .005, .032), GALV); [p.box(((x0 + x1) / 2, -.070, s * .026), ((x1 - x0) / 2 + .018, .018, .0035), GALV) for s in (1, -1)]
+    p.prism([(-.006, -.05), (.006, -.05), (.006, .06), (-.006, .06)], x0 + .01, x0 + .05, GALV); p.box((x1, -.043, 0), (.034, .007, .050), GALV)
+    for i in range(2):                                                      # hooks for the thin cables to the houses
+        x = hook + i * .10; p.path([(x, -.055, 0), (x, -.115, 0), (x, -.145, .012), (x, -.150, .038), (x, -.128, .055)], .0065, STEEL, 6)
+
 def data_items(out, mod):
     T = Thing('util_service_loop', 'Service Loop with Splice Box, 3 m', 'Hangs under the strand of a data line: spare cable on two snowshoes and the case the cables are spliced in.', FLAT, (0, .125, 0)); P = T.point
     P('strand', (0, 0, 0), 'the strand it hangs on goes through here'); P('strand_a', (0, 0, 1.5), 'one end of its rod on the strand'); P('strand_b', (0, 0, -1.5), 'the other end'); P('cable_a', (0, -.02, 1.5), 'a data cable is joined here'); P('cable_b', (0, -.02, -1.5), 'and here')
@@ -140,14 +149,6 @@ def data_items(out, mod):
     T.info.update(open_model='util_splice_closure_open.mesh', shut_model='util_splice_closure_shut.mesh', trays=4); keep(mod, 'util_splice_closure_open', closure_open); keep(mod, 'util_splice_closure_shut', closure)
     A.append(save(out, T, closure, 9, (0, 0, 0), [((.105, .10, .30), (0, 0, 0)), ((.04, .04, .44), (0, 0, -.01))]))
     # ---- brackets
-    def clamp(p, x, y):                                                         # the strand lies in it along z
-        for e in (1, -1): p.cbox((x, y + e * .021, 0), (.032, .015, .085), GALV, .007, 2)
-        for z in (-.055, 0, .055): p.tube((x + .020, y - .061, z), (x + .020, y + .050, z), .0065, STEEL, 6); bolt(p, (x + .020, y + .036, z), (0, 1, 0), .012, .010); bolt(p, (x + .020, y - .062, z), (0, 1, 0), .012, .012)
-    def arm(p, x0, x1):
-        p.box((x0 + .006, 0, 0), (.008, .085, .040), GALV); p.box(((x0 + x1) / 2, -.052, 0), ((x1 - x0) / 2 + .02, .005, .032), GALV); [p.box(((x0 + x1) / 2, -.070, s * .026), ((x1 - x0) / 2 + .018, .018, .0035), GALV) for s in (1, -1)]
-        p.prism([(-.006, -.05), (.006, -.05), (.006, .06), (-.006, .06)], x0 + .01, x0 + .05, GALV); p.box((x1, -.043, 0), (.034, .007, .050), GALV)
-        for i in range(2):                                                      # hooks for the thin cables to the houses
-            x = x0 + .07 + i * .10; p.path([(x, -.055, 0), (x, -.115, 0), (x, -.145, .012), (x, -.150, .038), (x, -.128, .055)], .0065, STEEL, 6)
     def pole_bracket(p):
         band(p, .055, POLE_R); band(p, -.055, POLE_R); arm(p, POLE_R + .006, .42); clamp(p, .42, 0)
     def tower_bracket(p):
@@ -161,7 +162,7 @@ def data_items(out, mod):
     for name, title, about, f, kg, bx in (('util_pole_bracket', 'Data Line Bracket for a Wood Pole', 'Two bands round the pole and an arm with a clamp for the strand of the data lines.', pole_bracket, 9, [((.18, .085, .15), (0, 0, 0)), ((.15, .10, .085), (.31, -.03, 0))]),
                                           ('util_tower_bracket', 'Data Line Bracket for a Tower Leg', 'Two plates bolted round the leg of a steel tower and an arm with a clamp for the strand of the data lines.', tower_bracket, 12, [((.10, .10, .115), (0, 0, 0)), ((.17, .10, .085), (.27, -.03, 0))])):
         T = Thing(name, title, about, at=(0, .155, 0)); T.point('mount', (0, 0, 0), 'the middle line of the pole or leg, which runs along y'); T.point('strand', (.42, 0, 0), 'the strand lies here, along z')
-        for i in range(2): T.point('drop_%d' % (i + 1), ((POLE_R + .006 if 'pole' in name else .088) + .07 + i * .10, -.135, .035), 'a thin cable lies in this hook')
+        for i in range(2): T.point('drop_%d' % (i + 1), (.211 + i * .10, -.135, .035), 'a thin cable lies in this hook')
         T.info.update(hung_model=name + '_hung.mesh', fits=POLE_R if 'pole' in name else .065); keep(mod, name + '_hung', f); A.append(save(out, T, f, kg, (.1, -.02, 0), bx))
     # ---- cable
     def reel(p, chocks=True):
@@ -391,23 +392,16 @@ def street(out, mod):
         p.box((0, .008, 0), (.212, .008, .152), GREENLID); [p.box((0, .0170, -.10 + k * .05), (.170, .0014, .008), shade(GREENLID, .8)) for k in range(5)]; p.box((.185, .0166, 0), (.010, .0010, .022), HOLE)
     T = Thing('util_house_box', 'House Hookup Box with Curb Stop', 'Between the main and a house: the valve that shuts off its water, and its meter.'); P = T.point; P('main', (0, .09, .30), 'the pipe from the main'); P('house', (0, .09, -.30), 'the pipe to the house'); P('valve', (0, .185, 0), 'the stop is turned here, about y'); P('lid', (0, .30, 0), 'origin of its lid; level with the ground')
     T.info.update(open_model='util_house_box_open.mesh', lid_model='util_house_box_lid.mesh'); keep(mod, 'util_house_box_open', house_box, False); keep(mod, 'util_house_box_lid', house_lid); A.append(save(out, T, house_box, 14, (0, .13, 0), [((.215, .158, .160), (0, .158, 0)), ((.016, .016, .30), (0, .09, 0))]))
-    def gas(p):
-        G, G2 = (198, 203, 200), (170, 176, 174); pipe = lambda pts: p.path(pts, .0165, GAS, 10); nut = lambda a, b: p.tube(a, b, .027, IRON2, 6)
-        p.box((0, .012, 0), (.24, .012, .12), DARK); p.box((-.03, .16, -.06), (.018, .15, .010), GALV); p.box((-.03, .31, -.02), (.11, .008, .06), GALV)          # it stands on a foot, a shelf under the meter
-        pipe([(.19, .02, 0), (.19, .30, 0), (.19, .60, 0), (.19, .665, 0), (.172, .69, 0), (.14, .70, 0), (.085, .70, 0), (.058, .690, 0), (.048, .665, 0), (.048, .60, 0)]); pipe([(-.108, .60, 0), (-.108, .69, 0), (-.108, .72, -.012), (-.108, .735, -.045), (-.108, .735, -.16)])
-        nut((.19, .20, 0), (.19, .245, 0)); p.box((.19, .2225, .030), (.008, .010, .026), BRASS); nut((.048, .598, 0), (.048, .632, 0)); nut((-.108, .598, 0), (-.108, .632, 0))
-        p.lathe((.19, .46, .0), (0, 0, 1), [(-.028, 0, G2), (-.028, .040, G2), (-.010, .072, G2), (.010, .072, G2), (.028, .040, G2), (.028, .022, G2), (.075, .022, G2), (.075, 0, G2)], 18)                    # the regulator
-        p.cbox((-.03, .455, .0), (.118, .135, .075), G, .025, 2); p.cbox((-.03, .565, .0), (.105, .035, .062), G2, .015, 0); p.box((-.03, .49, .0775), (.075, .042, .004), DARK); [p.lathe((-.075 + k * .030, .492, .0815), (0, 0, 1), [(0, .0115, PALE), (.0015, .0115, PALE), (.0015, 0, PALE)], 10) for k in range(4)]; p.box((-.03, .395, .0762), (.055, .018, .0015), GAS)
-    T = Thing('util_gas_meter', 'Gas Meter', 'At the wall of a house: the pipe from the ground on one side, the pipe into the wall on the other. Its back is -z.'); T.point('ground', (.19, 0, 0), 'the pipe from the main comes up here'); T.point('wall', (-.108, .735, -.16), 'the pipe goes into the wall here'); T.point('valve', (.19, .2225, .03), 'it is shut off here'); A.append(save(out, T, gas, 17, (0, .38, 0), [((.24, .013, .12), (0, .013, 0)), ((.15, .16, .085), (-.03, .46, 0)), ((.025, .35, .025), (.19, .37, 0)), ((.03, .14, .02), (-.03, .16, -.05)), ((.02, .02, .08), (-.108, .735, -.08))]))
     def handhole(p, lid=True):
         crate(p, .31, .22, .42, CONC2, .030)
         for s in (1, -1): p.lathe((s * .36, .12, 0), (s, 0, 0), [(-.12, .055, DATA), (.03, .055, DATA), (.03, .046, HOLE), (-.12, .046, HOLE), (-.12, .055, DATA)], 14)
         p.path([(.235 * math.cos(t), .12 + .012 * i / 13, .14 * math.sin(t)) for i, t in enumerate(np.linspace(0, 2 * math.pi, 14, endpoint=False))], .012, CABLE, 6, True)
+        for s in (1, -1): p.path([(s * .325, .35, -.035), (s * .375, .33, -.035), (s * .375, .33, .035), (s * .325, .35, .035)], .009, STEEL, 6)
         if lid: q = Part('l'); handhole_lid(q); p.add(q, SELF, (0, .42, 0))
     def handhole_lid(p):
         p.box((0, .012, 0), (.322, .012, .232), CONC); p.box((0, .0244, 0), (.10, .0010, .035), DATA); [bolt(p, (s * .285, .024, s * .19), (0, 1, 0), .014, .003) for s in (1, -1)]
         for s in (1, -1): p.box((0, .0242, s * .19), (.030, .0018, .010), HOLE); [p.box((s * (.16 + k * .045), .0246, 0), (.010, .0010, .15), CONC2) for k in range(3)]
-    T = Thing('util_handhole', 'Data Handhole', 'A small box in the ground where data conduits meet and cable is pulled.'); P = T.point; P('conduit_a', (.39, .12, 0), 'a conduit comes in here, from the left'); P('conduit_b', (-.39, .12, 0), 'and here, from the right'); P('lid', (0, .42, 0), 'origin of its lid; level with the ground'); P('middle', (0, .13, 0), 'the cable is reached here'); T.eye('lifting eye', 'left', (.33, .41, 0), (0, 0, 1))
+    T = Thing('util_handhole', 'Data Handhole', 'A small box in the ground where data conduits meet and cable is pulled.'); P = T.point; P('conduit_a', (.39, .12, 0), 'a conduit comes in here, from the left'); P('conduit_b', (-.39, .12, 0), 'and here, from the right'); P('lid', (0, .42, 0), 'origin of its lid; level with the ground'); P('middle', (0, .13, 0), 'the cable is reached here'); [T.eye('%s lifting eye' % n, n, (s * .375, .33, 0), (0, 0, 1)) for s, n in ((1, 'left'), (-1, 'right'))]
     T.info.update(open_model='util_handhole_open.mesh', lid_model='util_handhole_lid.mesh'); keep(mod, 'util_handhole_open', handhole, False); keep(mod, 'util_handhole_lid', handhole_lid); A.append(save(out, T, handhole, 52, (0, .22, 0), [((.33, .222, .24), (0, .222, 0)), ((.39, .055, .055), (0, .12, 0))])); return A
 
 def make(out, mod): return data_items(out, mod) + boxes_(out, mod) + light_item(out, mod) + trench_item(out, mod) + pipes(out, mod) + manhole(out, mod) + street(out, mod)

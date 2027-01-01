@@ -1,5 +1,6 @@
 #include "world.h"
 #include "../../src/game/hold.h"
+#include "../../src/game/water.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdarg>
@@ -17,8 +18,8 @@ int carried = -1;
 double me[3] = { 0, .95, 0 }, yaw = 0, look = 0;
 bool work = false, smooth = false, frames = false;
 std::map<std::string, bool> keys;
-std::string card, state, does, other, toast, home, save_file;
-std::vector<std::string> notes;
+std::string card, state, does, other, hint, toast, home, save_file;
+std::vector<std::string> missing; std::vector<std::string> notes;
 std::map<std::string, int> drawn;
 static std::map<std::pair<int, int>, double> dug;
 static std::vector<std::string> models;
@@ -42,6 +43,12 @@ void Dig(double x0, double z0, double x1, double z1, double wide, double deep) {
     }
 }
 void Fill() { dug.clear(); }
+bool water_fits = true; int water_sets = 0, water_reads = 0;
+static std::map<std::pair<int, int>, float> water;
+float& Water(double x, double z) { return water[{ (int)std::floor(x / .25), (int)std::floor(z / .25) }]; }
+void Pour(double x0, double z0, double x1, double z1, double level) { for (double x = x0 + .125; x < x1; x += .25) for (double z = z0 + .125; z < z1; z += .25) if (const double d = level - Ground(x, z); d > 0) Water(x, z) = (float)d; }
+void Settle() { for (auto& [at, d] : water) for (int k = 0; k < 2; k++) { const auto o = water.find({ at.first + !k, at.second + k }); if (o == water.end()) continue; const double a = Ground(at.first * .25 + .1, at.second * .25 + .1) + d, b = Ground(o->first.first * .25 + .1, o->first.second * .25 + .1) + o->second; const float m = (float)std::clamp((a - b) / 2.5, -(double)o->second, (double)d); d -= m; o->second += m; } }
+double Liters(double x, double z, double within) { double v = 0; for (const auto& [at, d] : water) if (std::hypot(at.first * .25 + .125 - x, at.second * .25 + .125 - z) < within) v += d * 62.5; return v; }
 Machine* Add(const char* item, double x, double z, double turn) { auto* m = new Machine; m->item = item; m->at[0] = x; m->at[2] = z; m->yaw = turn; machines.push_back(m); return m; }
 void Stand(double x, double z, double feet) { me[0] = x; me[2] = z; me[1] = (feet < -1e8 ? Ground(x, z) : feet) + .95; }
 void LookAt(double x, double y, double z) { yaw = std::atan2(x - me[0], z - me[2]); look = std::atan2(y - me[1] - .55, std::hypot(x - me[0], z - me[2])); }
@@ -58,7 +65,7 @@ static int TakeUp(uintptr_t, const char* id) {
 bool Give(const char* tool) { return TakeUp(site, tool) != 0; }
 static void Step() {
     clock_++;
-    card.clear(); state.clear(); does.clear(); other.clear();
+    card.clear(); state.clear(); does.clear(); other.clear(); hint.clear();
     if (carried >= 0) { Rock& r = rocks[(size_t)carried]; r.at[0] = me[0] + std::sin(yaw) * .5; r.at[1] = me[1]; r.at[2] = me[2] + std::cos(yaw) * .5; }
     if (const HandTool* t = ToolOf(carried); t && site) {
         static bool worked = false;
@@ -106,7 +113,7 @@ static const HandToolsApi* Hands() {
     h.version = 2;
     h.AddTool = [](const HandTool* t) { tools.push_back(*t); return 1; };
     h.TakeUp = TakeUp;
-    h.Card = [](const char* t, const char* s, const char* w, const char* o, const char*) { card = t; state = s; does = w ? w : ""; other = o ? o : ""; };
+    h.Card = [](const char* t, const char* s, const char* w, const char* o, const char* n) { card = t; state = s; does = w ? w : ""; other = o ? o : ""; hint = n ? n : ""; };
     h.Rest = [] {};
     return &h;
 }
@@ -168,12 +175,22 @@ void Boot() { fake_dll = std::filesystem::absolute("build/dirttown_utilities").w
 }
 using namespace world;
 const MLApi* MLBind() { return Api(); }
+EconomyApi world::economy{};
+std::vector<double> world::worths;
+std::map<std::string, double> world::prices;
+const EconomyApi* EconomyBind() {
+    economy.version = 4;                                           // it has no Worth: a call would crash
+    economy.IsOpen = [] { return 0; };
+    economy.Price = [](const char* item) { return prices.try_emplace(item, -1.).first->second; };
+    return &economy;
+}
 const HandToolsApi* HandToolsBind() { return Hands(); }
 const PowerApi* PowerBind() { return Power(); }
 const PlannerApi* PlannerBind() { static const PlannerApi p = PlannerTable(); return &p; }
 
 // ---- the game
 namespace game {
+bool Known(const MLApi*, const char* item) { for (const std::string& m : world::missing) if (std::string(item).rfind(m, 0) == 0) return false; return true; }
 bool Init(const MLApi*, const char*, void (*d)(uintptr_t)) { on_draw = d; return true; }
 bool SiteFiles(uintptr_t s, std::string* f, std::string* save, std::string* title) { *f = "map" + std::to_string(s); *save = save_file; *title = "Map"; return s != 0; }
 bool Look(uintptr_t, float* h, float* y, float* p) { *h = 0; *y = (float)(-world::yaw - 3.14159265358979); *p = (float)world::look; return true; }
@@ -189,6 +206,14 @@ void Draw(uintptr_t, int m, const Pose& p) {
     drawn[models[(size_t)m]]++;
     for (int k = 0; k < 3; k++) if (!std::isfinite(p.x[k] + p.y[k] + p.z[k] + p.at[k])) notes.push_back("DRAWN: not a number, " + models[(size_t)m]);
 }
+constexpr int WX = -400, WZ = -400; constexpr uint32_t WW = 8000, WH = 1600; static int trial = 0;
+void ForgetWater() {}
+bool WaterFits(uintptr_t) { return water_fits; }
+bool WaterCells(uintptr_t, drain::Grid* g) { *g = { WW, WH, .25, WX, WZ }; return water_fits; }
+static std::pair<int, int> CellOf(uint32_t c) { return { (int)(c % WW) + WX, (int)(c / WW) + WZ }; }
+bool Deep(uintptr_t, uint32_t c, float* d) { water_reads++; const auto i = world::water.find(CellOf(c)); *d = i == world::water.end() ? 0 : i->second; return true; }
+bool SetDeep(uintptr_t, uint32_t c, float d) { if (!(d >= 0)) { notes.push_back("DRAWN: water set below nothing"); return false; } water_sets++; world::water[CellOf(c)] = d; return true; }
+Proof ProveWater(uintptr_t, uint32_t) { return trial > 5 ? PROVEN : (trial++, TRYING); }
 float Ground(uintptr_t, double x, double z) { return (float)world::Ground(x, z); }
 bool AddPiece(uintptr_t, const Half& h, float, const double at[3], float y) { rocks.push_back({ h, { at[0], world::Ground(at[0], at[2]) + h.y, at[2] }, y }); return true; }
 bool IsPiece(uintptr_t, size_t i, const Half& h) { const Half& r = rocks[i].half; return std::fabs(r.x - h.x) + std::fabs(r.y - h.y) + std::fabs(r.z - h.z) < 1e-5; }
@@ -211,6 +236,7 @@ bool Init(const MLApi*, const char*) { return true; }
 size_t Count(uintptr_t) { return machines.size(); }
 uintptr_t Get(uintptr_t, size_t i) { return (uintptr_t)machines[i]; }
 bool Is(uintptr_t m, const char* item) { return ((const world::Machine*)m)->item == item; }
+uintptr_t Find(uintptr_t, const char* item, int nth) { for (const world::Machine* m : machines) if (m->item == item && !nth--) return (uintptr_t)m; return 0; }
 uintptr_t Driven(uintptr_t) { return 0; }
 bool Joint(uintptr_t m, const char* n, double* d) { auto* o = (world::Machine*)m; if (o->item != "util_service_van") return false; *d = o->joints[n]; return true; }
 bool Body(uintptr_t m, const char* name, Part* p) {                // of the van only the bucket moves, straight up and out to its side

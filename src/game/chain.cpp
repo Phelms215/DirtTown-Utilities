@@ -7,14 +7,14 @@
 namespace game {
 struct ChainBuild {
     const char* id;
-    uint32_t list, player;                                         // of the site: its chains, the number of its own player
+    uint32_t owner, list, player;                                  // of the site: where it points to what has its chains (0: it has them itself), the list of them, the number of its own player
     uint32_t size, number, end, body, at, rope;                    // of a chain: from one end to the other; of an end: the body it is on, where it is when it is on none; its rope
-    uint32_t physics, ropes, list_of_ropes, rope_size, pulls;      // from the site to its ropes; of a rope: how hard its two ends pull, N
+    uint32_t physics, ropes; bool far_ropes; uint32_t list_of_ropes, rope_size, pulls;      // from the site to its ropes, far: with one pointer more on the way; of a rope: how hard its two ends pull, N
     Routine off, place;                                            // does what an order for a chain says; where an end that is on a body is
     Routine seen[11];
 };
 static const ChainBuild kBuilds[] = {
-    { "8bc760ee0dcf", 0x10F70, 0x15C14, 0x420, 0xD0, 0x60, 0x30, 0x40, 0xCC, 0x4A68, 0xA0, 0xB8, 0x5E0, 0x358,
+    { "8bc760ee0dcf", 0, 0x10F70, 0x15C14, 0x420, 0xD0, 0x60, 0x30, 0x40, 0xCC, 0x4A68, 0xA0, false, 0xB8, 0x5E0, 0x358,
       { 0xE42050, "4157415641554154555756534881ecc8030000c5" }, { 0xE147E0, "5756534881ec90000000488d5c243f4c89c7458b" },
       { { 0xE43B61, "4c69a3780f010020040000488bb3700f0100" },      // the list and how long one of it is
         { 0xE43BAB, "448bbed0000000" },
@@ -24,6 +24,16 @@ static const ChainBuild kBuilds[] = {
         { 0xE42F51, "4183bd90000000ff" },                          // the second one's body
         { 0xE25D79, "488b96700f01004963f9488d8e404a00004869ff200400004801d7" }, { 0x4B3C80, "488b4128488b80a0" },      // its rope
         { 0x13F3110, "4863c24869c0e0050000480381b8000000480558030000c3" } } },            // how hard that pulls
+    { "d92831bb5c11", 0xDF60, 0, 0x11B14, 0x420, 0xD0, 0x60, 0x30, 0x40, 0xCC, 0x2C88, 0xA0, true, 0xB8, 0x5E0, 0x358,
+      { 0xD35230, "4157415641554154555756534881ece8030000c5" }, { 0xD05BB0, "5756534881ec90000000488d5c243f4c89c7458b" },
+      { { 0xD373F9, "488b8660df00004c69600820040000488b18" },
+        { 0xD3743B, "448bbbd0000000" },
+        { 0xD37492, "8b86141b01004531c04889f1c6442440044883c70489542444488d542440" },
+        { 0xD361D7, "c5fd105740" }, { 0xD361E6, "c5fd108fa0000000" },
+        { 0xD35B18, "c68424d401000001" }, { 0xD35D78, "498b571c498b47284489b424d0010000c4c17a104758410fb64f18" },
+        { 0xD3633D, "83bf90000000ff" },
+        { 0xD148D4, "4d8b45004963f2c5f857c0488d8f602c00004869f620040000" }, { 0x4EB510, "488b4128488b80a0000000c3" },
+        { 0x12D1610, "488b094863c24869c0e0050000480381b8000000480558030000c3" } } },
 };
 static const ChainBuild* Build() {
     static const ChainBuild* b = nullptr;
@@ -43,8 +53,10 @@ bool ChainAt(uintptr_t site, const double at[3], double within, Chain* c) {
     const ChainBuild* b = Build();
     if (!b) return false;
     __try {
-        const uintptr_t list = At<uintptr_t>(site + b->list);
-        const uint64_t n = At<uint64_t>(site + b->list + 8);
+        const uintptr_t has = b->owner ? At<uintptr_t>(site + b->owner) : site;
+        if (!has) return false;
+        const uintptr_t list = At<uintptr_t>(has + b->list);
+        const uint64_t n = At<uint64_t>(has + b->list + 8);
         if (!list || n > 1000) return false;
         bool found = false;
         for (uint64_t i = 0; i < n; i++) {
@@ -61,7 +73,9 @@ bool ChainAt(uintptr_t site, const double at[3], double within, Chain* c) {
                 within = d; found = true;
                 c->id = At<uint32_t>(one + b->number);
                 const int32_t rope = At<int32_t>(one + b->rope);
-                const uintptr_t ropes = At<uintptr_t>(At<uintptr_t>(At<uintptr_t>(site + b->physics) + b->ropes) + b->list_of_ropes);
+                uintptr_t known = At<uintptr_t>(At<uintptr_t>(site + b->physics) + b->ropes);
+                if (b->far_ropes) known = At<uintptr_t>(known);
+                const uintptr_t ropes = At<uintptr_t>(known + b->list_of_ropes);
                 c->pull = rope >= 0 && ropes ? At<float>(ropes + (uintptr_t)rope * b->rope_size + b->pulls + (uintptr_t)e * 4) : 0;
                 memcpy(c->other, p[1 - e], 24);
             }

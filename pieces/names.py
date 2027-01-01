@@ -15,8 +15,8 @@ for i in sold:
 p = tomllib.load(open(f'{M}/dirttown_utilities.prices.toml', 'rb')); priced = {**p['machines'], **p['goods']}
 w = tomllib.load(open(f'{M}/dirttown_utilities.web.toml', 'rb'))['place']; l = tomllib.load(open(f'{M}/dirttown_utilities.planner.toml', 'rb'))['items']
 for what, has in (('price', priced), ('name', p['names']), ('about', p['about']), ('shop', w)): bad += [f'{i} has no {what}' for i in sold - set(has)] + [f'{what} for {i}, which is not sold' for i in set(has) - sold]
-bad += [f'planner says {v} for {i}' for i, v in l.items() if not i.startswith('later_') and (i not in sold or v[1] != priced.get(i) or v[0] != p['names'].get(i))]
-planned = set(re.findall(r'"((?:later|util)_\w+)"', open('src/net/plans.cpp').read())) - {'util_data', 'util_water', 'util_gas'}
-bad += [f'planner has no name for {i}' for i in planned if i not in l] + [f'planner names {i}, which nothing takes' for i in l if i.startswith('later_') and i not in planned]
+bad += [f'planner says {v} for {i}' for i, v in l.items() if (i not in sold or v[1] != priced.get(i) or v[0] != p['names'].get(i))]
+planned = set(re.findall(r'"(util_\w+)"', open('src/net/plans.cpp').read())) - {'util_data', 'util_water', 'util_gas'}
+bad += [f'planner has no name for {i}' for i in planned if i not in l]
 bad += ['a place for %s, which is not sold' % q['item'] for q in tomllib.load(open(f'{M}/dirttown_utilities.places.toml', 'rb'))['place'] if q['item'].startswith('util_') and q['item'] not in sold]
 if bad: sys.exit('\n'.join(sorted(bad)))

@@ -1,5 +1,5 @@
 name = "Utilities"
-version = "0.1.0"
+version = "0.2.1"
 author = "Phelms215"
 description = "Data cable from box to box with a splicing van, water, sewer and gas pipe in the trench, trench boxes and street lights. A building has it or it doesn't."
 loader = "4.0"

@@ -16,8 +16,9 @@ void Watch(const std::string& item) { if (std::find(items.begin(), items.end(), 
 const std::vector<Thing>& All() { return all; }
 const Thing* Of(uint32_t id) { for (const Thing& t : all) if (t.id == id) return &t; return nullptr; }
 const Thing* OfMachine(uintptr_t m) { for (const Thing& t : all) if (t.m == m) return &t; return nullptr; }
-void Open(const std::vector<Saved>& was) {
-    all.clear(); waiting = was; next = 1;
+uint32_t Next() { return next; }
+void Open(const std::vector<Saved>& was, uint32_t from) {
+    all.clear(); waiting = was; next = from;
     for (const Saved& s : was) next = std::max(next, s.id + 1);
 }
 static uint32_t Number(const std::string& item, const double at[3]) {

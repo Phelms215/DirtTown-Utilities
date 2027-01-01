@@ -2,6 +2,7 @@
 #include "api.h"
 #include "cables.h"
 #include "company.h"
+#include "drains.h"
 #include "ends.h"
 #include "game/build.h"
 #include "host.h"
@@ -26,6 +27,8 @@ static void OpenMap(uintptr_t s, const std::string& map, const std::string& save
     site = s; ticks = 0;
     keep::Open(map, save);
     plan::Open();
+    drains::Open();
+    company::Open();
 }
 static void CloseMap() {
     keep::Close();
@@ -72,12 +75,14 @@ static void Tick(uintptr_t s) {
     van::Tick();
     cables::Tick();
     lines::Tick();
+    drains::Tick();
     offmap::Tick();
     goods::Tick();
     splice::Tick();
     work::Tick();
     keep::Tick(s);
     plan::Tick();
+    company::Tick();
     api::Tick();                                                   // last: it calls other mods, and they may change anything
 }
 static void Draw(uintptr_t s) {

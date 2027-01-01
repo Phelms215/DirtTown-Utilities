@@ -4,6 +4,7 @@
 //   ground.cpp    reading and changing the ground
 //   loose.cpp     things one lifts, drops and hauls
 //   machines.cpp  what stands on the site
+//   water.cpp     how deep the water is, in water.h
 #pragma once
 #include "../../third_party/modloader/modloader.h"
 #include <cstddef>

@@ -1,10 +1,10 @@
-// What one carries for all this: brackets, the service loop, pole boxes, street lights, reels of data cable and lengths of pipe. Each is a tool of
+// What one carries for all this: brackets, the service loop, pole boxes, street lights, reels of data cable, lengths of pipe, valves and meters. Each is a tool of
 // Hand Tools, so it is lifted, put down, laid on a truck and saved like any other
 #pragma once
 #include "host.h"
 
 namespace goods {
-enum Kind { BRACKET, LOOP, POLE_BOX, LIGHT, REEL, REEL_OUT, WATER, SEWER, GAS, KINDS };      // REEL_OUT: a reel whose cable is tied somewhere
+enum Kind { BRACKET, LOOP, POLE_BOX, LIGHT, REEL, REEL_OUT, WATER, SEWER, GAS, WATER_VALVE, GAS_VALVE, WATER_METER, GAS_METER, KINDS };      // REEL_OUT: a reel whose cable is tied somewhere
 void Join();                                                       // once
 void Open();
 void Tick();                                                       // unpacks what was delivered

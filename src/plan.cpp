@@ -82,23 +82,27 @@ static void Tell() {
         if (!planner->Tell(&k)) { ml->Log(MOD, "Planner did not take %s: its own lines in this log say why", s.type); continue; }
         if (!s.look.empty()) { PlanForm f = {}; f.size = sizeof f; f.type = s.type; f.faces = Faces; planner->Form(&f); }
         planner->Under(s.type, s.tabs);
+        if (s.how == plans::LINE && planner->version >= 6) planner->Trench(s.type, pipes::COVER + .3);      // the pipe, and a little to spare
     }
 }
 
 // ---- what stands and lies on the map
 static std::map<uint32_t, rope::V> stood;                          // where each was the last time we looked
 static unsigned seen = 0, pipes_ = 0, wires_ = 0, hung_ = 0;
+static bool restless = false;                                      // something was still on its way when we looked last: so now it may have come to rest
 static void Follow() {
-    bool moved = seen != planner->Changes() || pipes_ != lines::Changes() || wires_ != cables::Changes() || hung_ != hung::Changes();
+    bool moved = seen != planner->Changes() || pipes_ != lines::Changes() || wires_ != cables::Changes() || hung_ != hung::Changes() || restless;
+    restless = false;
     std::vector<std::pair<const char*, rope::V>> set;
     for (const tags::Thing& t : tags::All()) for (const plans::Sort& s : plans::All()) if (s.set && t.item == s.set) {
         const rope::V now{ t.at[0], t.at[1], t.at[2] }; const auto was = stood.find(t.id);
         const bool rests = was != stood.end() && std::hypot(was->second.x - now.x, was->second.y - now.y, was->second.z - now.z) < .05 && std::fabs(now.y - High(now.x, now.z)) < 1.5;
-        if (!rests) moved = true; else set.push_back({ s.type, now });
+        if (!rests) moved = restless = true; else set.push_back({ s.type, now });
         stood[t.id] = now;
     }
     if (!moved) return;
     for (const auto& [type, at] : set) planner->Built(type, at.x, at.z, 1.5);
+    for (const lines::Fitted& f : lines::In()) planner->Built(f.plan, f.at.x, f.at.z, 1.5);
     static const char* const HUNG[hung::KINDS] = { "util.bracket", "util.service_loop", "util.pole_cabinet", "util.street_light" };
     for (const hung::Thing& t : hung::All()) if (t.here && t.firm) planner->Built(HUNG[t.kind], t.at.at[0], t.at.at[2], 1.2);
     std::vector<std::vector<rope::V>> pipe[pipes::KINDS], wire;
@@ -112,7 +116,13 @@ static void Follow() {
     }
     seen = planner->Changes(); pipes_ = lines::Changes(); wires_ = cables::Changes(); hung_ = hung::Changes();
 }
-void Open() { stood.clear(); seen = 0; }
+void Open() { stood.clear(); seen = 0; restless = false; }
+bool Wanted(const char* type, double x, double z, double within, double out[2]) {
+    if (!planner || planner->version < 4 || !*planner->Map()) return false;
+    bool any = false;
+    for (const PlanPiece& p : Pieces(type)) if (const double d = std::hypot(p.at[0] - x, p.at[2] - z); p.state == PLAN_PLANNED && d < within) { within = d; out[0] = p.at[0]; out[1] = p.at[2]; any = true; }
+    return any;
+}
 void Tick() {
     static bool told = false, shared = false;
     if (!planner || planner->version < 4) return;

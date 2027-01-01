@@ -1,5 +1,5 @@
-// An example of a mod that works with Utilities: a wash house that takes data and water, and says whether it has them. It is not drawn: what
-// your things look like is up to your mod. Without Utilities the mod still loads, and says so.
+// An example of a mod that works with Utilities: a wash house that takes data and water, and says whether it has them. The house is not
+// drawn: what your things look like is up to your mod. Its data box and the stubs of its pipes are drawn by Utilities, as it asks for that. Without Utilities the mod still loads, and says so.
 #include "../utilities.h"
 #include "modloader.h"
 #include <cstdio>
@@ -21,6 +21,7 @@ static void Place(uintptr_t site, const double at[3]) {
     b.cable[0] = 2; b.cable[1] = 2.5;
     b.pipe[UTIL_WATER - 1][1] = -.6; b.pipe[UTIL_WATER - 1][2] = -2.5;      // a meter behind it, 60 cm down
     house = utilities->Building(site, &b);                         // the same key again moves it
+    if (house) utilities->Show(house, 1);
     ml->Toast(house ? "The wash house stands here. Lead a data cable and a water pipe to it" : utilities->Why());
 }
 // Called when a building got something or lost it. Anything may be called from here

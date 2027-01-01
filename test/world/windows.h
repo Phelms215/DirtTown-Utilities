@@ -28,4 +28,4 @@ const MLApi* MLBind();
 const HandToolsApi* HandToolsBind();
 const PowerApi* PowerBind();
 const PlannerApi* PlannerBind();
-inline const EconomyApi* EconomyBind() { return nullptr; }
+const EconomyApi* EconomyBind();

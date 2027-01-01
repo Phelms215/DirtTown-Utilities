@@ -33,6 +33,10 @@ static const Sort SORTS[KINDS] = {
     { "utilities.water", "Water pipe, 3 m", "pipe", "util_water_pipe_piece.mesh", { .0713f, .0713f, .9013f }, 9, ACROSS, { 0, 0, 0 }, 0 },
     { "utilities.sewer", "Sewer pipe, 3 m", "pipe", "util_sewer_pipe_piece.mesh", { .1013f, .1013f, .9213f }, 11, ACROSS, { 0, 0, 0 }, 0 },
     { "utilities.gas", "Gas pipe, 3 m", "pipe", "util_gas_pipe_piece.mesh", { .0513f, .0513f, .9117f }, 6, ACROSS, { 0, 0, 0 }, 0 },
+    { "utilities.water_valve", "Water shutoff valve", "part", "util_water_valve_piece.mesh", { .1213f, .1713f, .3753f }, 16, AHEAD, { 0, 0, -.265f }, 1 },
+    { "utilities.gas_valve", "Gas shutoff valve", "part", "util_gas_valve_piece.mesh", { .1113f, .1713f, .3753f }, 13, AHEAD, { 0, 0, -.265f }, 1 },
+    { "utilities.water_meter", "Water meter", "part", "util_water_meter_piece.mesh", { .2353f, .2813f, .0853f }, 11, ACROSS, { -.19f, -.2753f, 0 }, 0 },
+    { "utilities.gas_meter", "Gas meter", "part", "util_gas_meter_piece.mesh", { .2353f, .3613f, .0853f }, 15, ACROSS, { -.19f, -.3553f, 0 }, 0 },
 };
 const char* Title(Kind k) { return SORTS[k].title; }
 const char* Id(Kind k) { return SORTS[k].id; }
@@ -170,6 +174,7 @@ struct Crate { const char* item; Kind kind; int n; };
 static const Crate CRATES[] = {
     { "util_pole_bracket", BRACKET, 1 }, { "util_service_loop", LOOP, 1 }, { "util_pole_cabinet", POLE_BOX, 1 }, { "util_street_light", LIGHT, 1 }, { "util_data_reel", REEL, 4 },
     { "util_water_pipe", WATER, 1 }, { "util_sewer_pipe", SEWER, 1 }, { "util_gas_pipe", GAS, 1 },
+    { "util_water_valve", WATER_VALVE, 1 }, { "util_gas_valve", GAS_VALVE, 1 }, { "util_water_meter", WATER_METER, 1 }, { "util_gas_meter", GAS_METER, 1 },
 };
 static void Unpack() {
     static uintptr_t was = 0;

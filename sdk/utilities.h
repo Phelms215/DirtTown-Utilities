@@ -20,7 +20,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define UTILITIES_API 1
+#define UTILITIES_API 2      // 2: Show
 
 enum { UTIL_DATA = 0, UTIL_WATER = 1, UTIL_SEWER = 2, UTIL_GAS = 3, UTIL_KINDS = 4 };
 
@@ -66,7 +66,9 @@ typedef struct UtilitiesApi {
     unsigned (*Changes)(void);   // goes up when a building comes or goes, and when one gets or loses something
     const char* (*Why)(void);    // why the last call that returned 0 did so, in a sentence. "" when the last one went well
 
-    // Adds one, or replaces the one with the same mod and key. Its cable stays on it as long as it reaches. Its id, or 0
+    // Adds one, or replaces the one with the same mod and key: call it again whenever your building has grown. Its id, or 0.
+    // What is connected stays on when its places are others now. The cable is let out or taken in, as long as its 150 m reach. A pipe stays on when
+    // that place moved by up to 12 m: its end comes along when it reaches, else it stays where it lies. A place that is left out now lets go of what was on it
     uint32_t (*Building)(uintptr_t site, const UtilBuilding* building);
     uint32_t (*Id)(const char* mod, const char* key);             // also of one that waits after loading. 0: there is none
     int (*Remove)(uint32_t id);                                   // for good. Only what came through Building
@@ -76,6 +78,12 @@ typedef struct UtilitiesApi {
     // One callback for each mod, null for none. It is called at the end of our tick, for every building: you may call anything here from it.
     // A building you have just added counts as having nothing
     int (*Tell)(const char* mod, void (*told)(uintptr_t site, const UtilNews* news));
+
+    // since version 2
+    // 1: Utilities draws the data box on the wall, the hook over it, and the stubs that stand out of the ground where pipe is joined, as on its own
+    // buildings. 0: it draws none of them. Only for what came through Building. It stays so when the building is added again, until the map is closed.
+    // Without this call nothing is drawn. (To a mod that was built with version 1 of this header all of it is drawn, as it always was.)
+    int (*Show)(uint32_t id, int on);
 } UtilitiesApi;
 
 typedef const UtilitiesApi* (*UtilitiesGetFn)(int version);

@@ -42,7 +42,7 @@ bool Box(uint32_t id, const std::string& title, bool pressed) {
     return true;
 }
 bool Empty(bool pressed) {
-    for (const ends::End& e : ends::All()) if (e.sort == splices::FED && Far(e.hand) < 2.6 && Off(e.hand) < .6) return Box(e.id, e.title, pressed);
+    for (const ends::End& e : ends::All()) if ((e.sort == splices::FED || e.what == places::HANDHOLE) && Far(e.hand) < 2.8 && Off(e.hand) < .6) return Box(e.id, e.title, pressed);
     return false;
 }
 void Tick() {

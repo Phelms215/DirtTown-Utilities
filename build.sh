@@ -36,6 +36,7 @@ T
 cp "$W/utilities_example.dll" sdk/example/*.toml build/utilities_example/
 rm -rf "${W:?}"
 ! grep -hE '^id = ".*_[0-9]+"' $I/official/utilities/mod.toml || { echo "the game refuses items whose name ends in _ and digits"; exit 1; }
+[ "$(grep -c '^\[\[item\]\]' "$I/official/utilities/mod.toml")" -le 32 ] || { echo "the game takes 32 items in one pack: split it with shared/tools/packs.py"; exit 1; }
 for f in $I/official/utilities/* $M/utilities_models/*; do case "$(basename "$f")" in util_*|mod.toml|figures.toml) ;; *) echo "$f must start with util_"; exit 1;; esac; done
 python3 pieces/names.py $M $I
 echo "built $M and $I"

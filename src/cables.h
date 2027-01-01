@@ -23,7 +23,8 @@ struct Cable {
     unsigned gone = 0;                                             // ticks one of its stops has not been there
     double Meters() const { double m = 0; for (const Stretch& s : stretches) m += s.meters; return m; }
 };
-void Open(std::vector<Cable> was, std::vector<splices::Joined> joined);
+void Open(std::vector<Cable> was, std::vector<splices::Joined> joined, uint32_t next);
+uint32_t Next();
 const std::vector<Cable>& All();
 splices::Book& Net();                                              // who is joined to whom, and who has data
 void Joined();                                                     // something in Net was changed
@@ -32,6 +33,7 @@ void Tick();
 void Draw();
 bool Held(goods::Kind k, HandHeld* h);
 bool Empty(bool held);                                             // empty hands, at the data box of a building
+std::string Unhook(uint32_t bracket, bool now);                    // one cable, the one that is looked at, out of a bracket: it stays in the others. Why it cannot be, or "". now: do it
 int On(uint32_t id);                                               // how many cables are tied to that, or run through it
 bool Wind(uint32_t cable);                                         // off, all of it, back on its reel: into the hands or down at the feet
 void Lost(uint32_t id);                                            // that is not there any more: its cables come down

@@ -28,7 +28,7 @@ static void Copy(char* to, size_t n, const std::string& s) {
 }
 static int No(const std::string& s) { why = s; return 0; }
 static int Yes(int v = 1) { why.clear(); return v; }
-static bool Takes(const ends::End& e, int kind) { return kind == UTIL_DATA ? e.sort == splices::BUILDING : kind > 0 && kind < UTIL_KINDS && e.stub[kind - 1].there && !e.stub[kind - 1].gives; }
+static bool Takes(const ends::End& e, int kind) { return kind == UTIL_DATA ? e.sort == splices::BUILDING : kind > 0 && kind < UTIL_KINDS && !e.what && e.stub[kind - 1].there && !e.stub[kind - 1].gives; }      // a catch basin is no building
 static bool Any(const ends::End& e) { for (int k = 0; k < UTIL_KINDS; k++) if (Takes(e, k)) return true; return false; }
 static bool Has(const ends::End& e, int kind, std::string* what) {
     if (kind == UTIL_DATA) { if (what) *what = cables::Net().Why(e.id); return cables::Net().Has(e.id); }
@@ -38,14 +38,14 @@ static bool Has(const ends::End& e, int kind, std::string* what) {
 static unsigned Opened() { return site ? opened : 0; }
 static unsigned Changes() { return cables::Changes() + lines::Changes() + brought; }
 static const char* Why() { return why.c_str(); }
-static uint32_t Building(uintptr_t s, const UtilBuilding* b) {
+static uint32_t Bring(uintptr_t s, const UtilBuilding* b, bool shown) {
     if (!site || s != site) return (uint32_t)No("This map is not open yet. Try again in the next tick");
     if (!b || !b->mod || !*b->mod || !b->key || !*b->key) return (uint32_t)No("A building needs the name of its mod and a key");
     double sum = b->yaw;
     for (const double* p : { b->at, b->size, b->data, b->cable, b->pipe[0], b->pipe[1], b->pipe[2] }) for (int k = 0; k < 3; k++) sum += p[k];
     if (!std::isfinite(sum)) return (uint32_t)No("One of its numbers is none");
     ends::Guest g;
-    g.mod = b->mod; g.key = b->key;
+    g.mod = b->mod; g.key = b->key; g.shown = shown;
     ends::End& e = g.end;
     e.title = b->title && *b->title ? b->title : b->key;
     const double c = std::cos(b->yaw), n = std::sin(b->yaw);
@@ -68,6 +68,9 @@ static uint32_t Building(uintptr_t s, const UtilBuilding* b) {
     why.clear();
     return ends::Bring(g);
 }
+static uint32_t Building(uintptr_t s, const UtilBuilding* b) { return Bring(s, b, false); }
+static uint32_t Building1(uintptr_t s, const UtilBuilding* b) { return Bring(s, b, true); }
+static int Show(uint32_t id, int on) { return ends::Show(id, on != 0) ? Yes() : No("There is no such building of another mod"); }
 static uint32_t Id(const char* mod, const char* key) {
     if (mod && key) for (const ends::Guest& g : ends::Guests()) if (g.mod == mod && g.key == key) { why.clear(); return g.end.id; }
     return (uint32_t)No("There is no such building");
@@ -135,6 +138,7 @@ void Tick() {
     const auto all = told;
     for (const News& n : news) { UtilNews out = n.n; out.key = n.key.c_str(); for (const auto& [mod, fn] : all) Safely(mod.c_str(), fn, &out); }
 }
-static const UtilitiesApi TABLE = { UTILITIES_API, Opened, Changes, Why, Building, Id, Remove, Buildings, State, Tell };
+static const UtilitiesApi TABLE = { UTILITIES_API, Opened, Changes, Why, Building, Id, Remove, Buildings, State, Tell, Show };
+static const UtilitiesApi TABLE1 = { 1, Opened, Changes, Why, Building1, Id, Remove, Buildings, State, Tell, Show };      // for mods built with version 1, whose buildings always had their box and stubs drawn
 }
-extern "C" __declspec(dllexport) const UtilitiesApi* UtilitiesGet(int version) { return version >= 1 && version <= UTILITIES_API && api::offered ? &api::TABLE : nullptr; }
+extern "C" __declspec(dllexport) const UtilitiesApi* UtilitiesGet(int version) { return version >= 1 && version <= UTILITIES_API && api::offered ? version == 1 ? &api::TABLE1 : &api::TABLE : nullptr; }

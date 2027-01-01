@@ -21,7 +21,8 @@ extern int carried;
 extern double me[3], yaw, look;                                    // the player, at chest height; yaw 0 looks along z
 extern bool work, smooth, frames;                                  // the keys; frames: the screen is drawn too
 extern std::map<std::string, bool> keys;                           // of the mod's own settings
-extern std::string card, state, does, other, toast;                // what is on the screen now
+extern std::string card, state, does, other, hint, toast;                // what is on the screen now
+extern std::vector<std::string> missing;                          // items that begin so are of a pack that is not there today: the game does not know them, and leaves them off the map
 extern std::vector<std::string> notes;
 extern std::map<std::string, int> drawn;                           // models in the last picture
 extern std::string home, save_file;
@@ -31,6 +32,10 @@ extern std::vector<PlanPiece> plan;
 extern std::map<std::string, PlanKind> kinds;
 extern std::map<std::string, std::string> under;
 extern int warned;
+// Economy, of this version: an old one until a test sets it to 5. What it was told, and its prices: all it was asked for without one are in there with -1
+extern EconomyApi economy;
+extern std::vector<double> worths;
+extern std::map<std::string, double> prices;
 uint32_t Plan(const char* type, double x, double z, uint32_t a = 0, uint32_t b = 0);
 
 void Boot();                                                       // the mod is loaded
@@ -45,6 +50,11 @@ bool Give(const char* tool);                                       // into the h
 std::string Holding();                                             // the tool, "" for none
 Machine* Add(const char* item, double x, double z, double turn = 0);
 double Ground(double x, double z);
+extern bool water_fits; extern int water_sets, water_reads;       // the game's water: whether the mod may change it, and how often it did, and looked
+void Pour(double x0, double z0, double x1, double z1, double level);      // water up to that height
+void Settle();                                                     // it evens out, and keeps its volume
+double Liters(double x, double z, double within);
+float& Water(double x, double z);
 void Escape();
 void Mouse(float x, float y, int button = -1);                     // moves there; 0 left, 1 right: and clicks
 bool Picture(const char* file);                                    // of the screen, as a .ppm

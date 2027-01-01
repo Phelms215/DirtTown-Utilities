@@ -49,7 +49,7 @@ void Tick() {
     if (!foot || full || window) return;
     const bool pressed = work_pressed && Ready(), held = work_held && Ready();
     if (smooth_pressed && Ready() && (van::Aboard() || van::Near())) { van::Climb(); return; }
-    if (hung::Empty(pressed, held) || offmap::Empty(pressed) || cables::Empty(held) || splice::Empty(pressed) || lines::Empty(held)) return;
+    if (hung::Empty(pressed, held) || offmap::Empty(pressed) || cables::Empty(held) || splice::Empty(pressed) || lines::Empty(pressed, held)) return;
     van::Tells();
 }
 }

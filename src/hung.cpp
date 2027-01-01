@@ -21,10 +21,11 @@ static const Sort SORTS[KINDS] = {
     { "Street light", "util_street_light_piece.mesh", nullptr, .73, 0, goods::LIGHT, .15 },
 };
 constexpr double LEG = .135;                                       // on a steel leg the models have their origin this much further in: in its middle
+constexpr double DROP = .36;                                       // m the cable's place is under the beam: tools/fittings.py hanger
 static std::vector<Thing> all;
 static uint32_t next = FIRST;
 static unsigned changes = 0, opened = 0;
-static int models[KINDS], steel[KINDS], glow = -1, open_box = -1;
+static int models[KINDS], steel[KINDS], glow = -1, open_box = -1, hanger = -1;
 static Thing ghost;                                                // the one in the hands, where it would go
 static unsigned ghost_at = 0;
 
@@ -35,19 +36,20 @@ const char* Title(Kind k) { return SORTS[k].title; }
 int Slots(Kind k) { return SORTS[k].slots; }
 unsigned Changes() { return changes; }
 static double Tall(Kind k) { return SORTS[k].tall; }
-void Front(const Thing& t, double out[3]) { const double in[3] = { 0, 0, SORTS[t.kind].front }; Local(t.at, in, out); }
-void Open(std::vector<Thing> was) {
-    all = std::move(was); next = FIRST; opened = 0; ghost_at = 0; changes++;
+void Front(const Thing& t, double out[3]) { const double in[3] = { 0, t.beam ? -DROP : 0, t.beam ? .3 : SORTS[t.kind].front }; Local(t.at, in, out); }
+uint32_t Next() { return next; }
+void Open(std::vector<Thing> was, uint32_t from) {
+    all = std::move(was); next = std::max(FIRST, from); opened = 0; ghost_at = 0; changes++;
     for (Thing& t : all) { next = std::max(next, t.id + 1); t.clamp = 0; t.here = t.firm = t.lit = false; }
     for (int k = 0; k < KINDS; k++) { models[k] = Model(SORTS[k].model); steel[k] = SORTS[k].steel ? Model(SORTS[k].steel) : -1; }
-    glow = Model("util_street_light_glow_piece.mesh"); open_box = Model("util_pole_box_open_piece.mesh");
+    glow = Model("util_street_light_glow_piece.mesh"); open_box = Model("util_pole_box_open_piece.mesh"); hanger = Model("util_tower_hanger_piece.mesh");
 }
 rope::V Tie(const Thing& t, int slot) {
     static const double BRACKETS[6][3] = { { 0, .03, .285 }, { 0, -.125, .176 }, { 0, -.125, .076 }, { 0, .055, .25 }, { 0, .055, .31 }, { 0, .085, .28 } };      // over its arm, and in its two hooks
     const double off = t.tower ? LEG : 0, side = slot & 1 ? -1 : 1;
     const double in[3] = { t.kind == BRACKET ? 0 : t.kind == LOOP ? 1.5 * side : .12 * side + .02 * (slot / 2) * -side, t.kind == LOOP ? -.02 - .035 * (slot / 2) : -.53, t.kind == LOOP ? .285 + off : .2 };
     const double* b = BRACKETS[std::clamp(slot, 0, 5)];
-    const double on[3] = { b[0], b[1], b[2] + off };
+    const double on[3] = { b[0], b[1] - (t.beam ? DROP : 0), b[2] + off };
     double p[3];
     Local(t.at, t.kind == BRACKET ? on : in, p);
     return { p[0], p[1], p[2] };
@@ -78,14 +80,14 @@ static bool OnLeg(const tags::Thing& g, const places::Place& p, int leg, double 
     const double L = std::hypot(e[0] - a[0], e[1] - a[1], e[2] - a[2]);
     if (L < .5) return false;
     for (int k = 0; k < 3; k++) { along[k] = (e[k] - a[k]) / L; look_out[k] = q[k] - a[k]; }
-    if (along[1] < .9) return false;                               // it lies, or hangs on a crane
+    if (l.beam ? std::fabs(along[1]) > .3 || look_out[1] < .9 : along[1] < .9) return false;      // it lies, or hangs askew on a crane
     const double d = Dot(look_out, along);
     for (int k = 0; k < 3; k++) look_out[k] -= along[k] * d;
     const double n = std::hypot(look_out[0], look_out[1], look_out[2]);
     if (n < .1) return false;
     double at[3];
     for (int k = 0; k < 3; k++) { look_out[k] /= n; at[k] = a[k] + along[k] * up; }
-    *out = Along(at, look_out, along);
+    *out = l.beam ? Along(at, along, look_out) : Along(at, look_out, along);
     if (length) *length = L;
     return true;
 }
@@ -101,7 +103,7 @@ static void Place(Thing& t) {                                      // where it i
     } else if (t.tower) {
         const tags::Thing* g = tags::Of(t.tower);
         const places::Place* p = g ? Steel(*g) : nullptr;
-        if (p && OnLeg(*g, *p, t.leg, t.up, &t.at, nullptr)) t.here = t.firm = true;
+        if (p && OnLeg(*g, *p, t.leg, t.up, &t.at, nullptr)) { t.here = t.firm = true; t.beam = p->legs[(size_t)t.leg].beam; }
     }
     if (was != (t.here && t.firm)) changes++;
 }
@@ -114,6 +116,19 @@ void Tick() {
         if (!t.here || (close ? ticks % 6 == t.id % 6 : ticks % 60 == t.id % 60)) Place(t);
         if (other && t.kind == LIGHT) { PowerPole p; t.lit = t.here && t.firm && t.pole && power->Pole(t.pole, &p) && p.live; }
     }
+    if (power && power->version >= 3 && ticks % 30 == 0) {          // it keeps the list of all lamps that are on, and where they shine
+        static std::vector<PowerLamp> on;
+        on.clear();
+        for (const Thing& t : all) if (t.kind == LIGHT && t.lit) {
+            PowerLamp l{};
+            l.id = t.id; snprintf(l.kind, sizeof l.kind, "street_light"); l.reach = 22; l.wide = 120;
+            const double lamp[3] = { 0, .395, 1.85 };
+            Local(t.at, lamp, l.at);
+            for (int k = 0; k < 3; k++) l.to[k] = -t.at.y[k];
+            on.push_back(l);
+        }
+        power->Shine(site, MOD, on.data(), (int)on.size());
+    }
     // its pole did not come back, or was taken off the map: it lies on the ground there. Without Lines & Power it waits for that mod
     if (power && power->Settled() && ticks > RETURNS && ticks % 60 == 7) for (size_t i = 0; i < all.size(); i++) if (const Thing t = all[i]; !t.here && (t.tower ? !tags::Of(t.tower) : !Stands(t.pole))) {
         all.erase(all.begin() + (ptrdiff_t)i);
@@ -124,16 +139,39 @@ void Tick() {
     }
 }
 void Draw() {
-    if (ghost_at && ticks - ghost_at < 2) game::Draw(site, ghost.tower && steel[ghost.kind] >= 0 ? steel[ghost.kind] : models[ghost.kind], ghost.at);
+    if (ghost_at && ticks - ghost_at < 2) game::Draw(site, ghost.beam ? hanger : ghost.tower && steel[ghost.kind] >= 0 ? steel[ghost.kind] : models[ghost.kind], ghost.at);
     for (const Thing& t : all) {
         if (!t.here || std::hypot(t.at.at[0] - me[0], t.at.at[2] - me[2]) > 260) continue;
-        game::Draw(site, t.kind == POLE_BOX && splice::Which() == t.id && open_box >= 0 ? open_box : t.tower && steel[t.kind] >= 0 ? steel[t.kind] : models[t.kind], t.at);
+        game::Draw(site, t.kind == POLE_BOX && splice::Which() == t.id && open_box >= 0 ? open_box : t.beam ? hanger : t.tower && steel[t.kind] >= 0 ? steel[t.kind] : models[t.kind], t.at);
         if (t.kind == LIGHT && t.lit) game::Draw(site, glow, t.at);
     }
 }
 
 // ---- by hand
 struct Aim { bool found = false; Thing t; std::string no; };
+static void LookBeams(Kind kind, Aim* a) {                         // under the crossarm of a tower: where one looks along it. It goes before a leg when one looks rather at it
+    const double eye[3] = { me[0], me[1] + .55, me[2] }, ray[3] = { ahead[0] * std::cos(look), std::sin(look), ahead[1] * std::cos(look) };
+    double best = a->found ? std::min(.3, host::Off(a->t.at.at)) : .3;
+    for (const tags::Thing& g : tags::All()) if (const places::Place* s = Steel(g); s && std::hypot(g.at[0] - me[0], g.at[2] - me[2]) < 12) for (int i = 0; i < (int)s->legs.size(); i++) {
+        Pose heel, at;
+        double L = 0;
+        if (!s->legs[(size_t)i].beam || !OnLeg(g, *s, i, 0, &heel, &L)) continue;
+        double way[3], from[3];
+        for (int k = 0; k < 3; k++) { way[k] = heel.z[k]; from[k] = heel.at[k] - eye[k]; }
+        const double c = Dot(way, ray), up = std::clamp((c * Dot(ray, from) - Dot(way, from)) / std::max(.02, 1 - c * c), .1, L - .5);      // the place on it that is nearest to the ray
+        if (!OnLeg(g, *s, i, up, &at, nullptr)) continue;
+        const double off = host::Off(at.at);
+        if (off >= best || Far(at.at) > 3.2) continue;
+        best = off;
+        *a = {};
+        a->found = true;
+        a->t.kind = kind; a->t.tower = g.id; a->t.leg = i; a->t.up = up; a->t.at = at; a->t.beam = true;
+        double low[3];
+        Front(a->t, low);
+        a->no = kind == LOOP ? "A service loop goes on a leg of the tower, not on its crossarm" : low[1] - High(low[0], low[2]) < 2.5 ? "The crossarm has to be up on its tower first" : Far(at.at) > ARM ? me[1] + 1 < at.at[1] ? "It is too high to reach. Go up in a bucket" : "Get closer" : "";
+        if (a->no.empty()) for (const Thing& o : all) if (o.tower == g.id && o.beam && std::hypot(o.at.at[0] - at.at[0], o.at.at[1] - at.at[1], o.at.at[2] - at.at[2]) < .75) a->no = "Something is there already. Look a little to the side";
+    }
+}
 static Aim Look(Kind kind) {                                       // where it would go: the pole or leg one stands at, on the side towards one, as high as one looks
     Aim a;
     a.t.kind = kind;
@@ -157,8 +195,8 @@ static Aim Look(Kind kind) {                                       // where it w
     for (const tags::Thing& g : tags::All()) if (const places::Place* s = Steel(g); s && std::hypot(g.at[0] - me[0], g.at[2] - me[2]) < 12) for (int i = 0; i < (int)s->legs.size(); i++) {
         Pose heel, at;
         double L = 0;
-        if (!OnLeg(g, *s, i, 0, &heel, &L)) continue;
-        const double y = (me[1] - heel.at[1]) / heel.y[1], x = heel.at[0] + heel.y[0] * y, z = heel.at[2] + heel.y[2] * y, flat = std::hypot(me[0] - x, me[2] - z);
+        if (s->legs[(size_t)i].beam || !OnLeg(g, *s, i, 0, &heel, &L)) continue;
+        const double y = (me[1] - heel.at[1]) / heel.y[1], x = heel.at[0] + heel.y[0] * y, z = heel.at[2] + heel.y[2] * y, flat = std::hypot(me[0] - x, me[2] - z) + std::max({ 0., -y, y - L });      // of two sections, the one one is beside
         if (flat >= best || y < -1 || y > L + 2) continue;
         best = flat;
         const double up = std::clamp((eye + std::tan(std::clamp((double)look, -1.2, 1.2)) * flat - heel.at[1]) / heel.y[1], tall / 2 + .1, L - tall / 2 - .1);
@@ -169,6 +207,7 @@ static Aim Look(Kind kind) {                                       // where it w
         a.no = Far(at.at) > ARM ? me[1] + 1 < at.at[1] ? "It is too high to reach. Go up in a bucket" : "Get closer" : "";
         for (const Thing& o : all) if (o.tower == g.id && o.leg == i && std::fabs(o.up - up) < (tall + Tall(o.kind)) / 2 + .05) a.no = "Something is there already. Look a little higher or lower";
     }
+    LookBeams(kind, &a);
     return a;
 }
 bool Held(goods::Kind k, HandHeld* h) {
@@ -218,7 +257,10 @@ bool Empty(bool pressed, bool held) {
     if (Boxed(*t)) return splice::Box(t->id, SORTS[t->kind].title, pressed);
     const int n = cables::On(t->id);
     const std::string state = t->kind == LIGHT ? !t->firm ? "Its pole does not stand firm" : t->lit ? "It is on" : "It is dark: there is no power on the wires of this pole" : n == 0 ? "No cable runs through it" : n == 1 ? "One cable runs through it" : Says("%d cables run through it", n);
-    Card(SORTS[t->kind].title, work::Share() > 0 ? Says("%.0f%%", work::Share() * 100) : state, n ? nullptr : "Hold to take it down", work::ClimbWord());
+    const std::string stays = n ? cables::Unhook(t->id, false) : "";
+    Card(SORTS[t->kind].title, work::Share() > 0 ? Says("%.0f%%", work::Share() * 100) : state, !n ? "Hold to take it down" : !stays.empty() ? nullptr : n == 1 ? "Hold to take the cable out" : "Hold to take one cable out", work::ClimbWord(),
+        !n ? nullptr : !stays.empty() ? stays.c_str() : n == 1 ? "It stays in the others, and hangs from those" : "The one you look at. It stays in the other brackets, and hangs from those");
+    if (n) { if (stays.empty() && work::Takes(0x40000000 + t->id, 1.4, held)) { cables::Unhook(t->id, true); work::Changed(); changes++; ml->Toast("The cable is out of this bracket"); } return true; }
     if (!n && work::Takes(0xB0000 + t->id, 1.4, held)) Remove(t->id);
     return true;
 }

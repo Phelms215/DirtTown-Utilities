@@ -1,6 +1,8 @@
 #include "lines.h"
 #include "offmap.h"
+#include "drains.h"
 #include "ends.h"
+#include "plan.h"
 #include "work.h"
 #include <algorithm>
 #include <cmath>
@@ -11,25 +13,34 @@ using namespace pipes;
 namespace lines {
 constexpr double ARM = 3.4, BY = .9;                             // m one reaches down into a trench; a joint that near to the free end is meant
 constexpr double RISER = .35;                                      // m a stub stands out of the ground, so that one finds it
+constexpr double KEEPS = 12;                                       // m the stub of a building of another mod may move without coming off its pipe
 constexpr double HALF[KINDS] = { .15, .195, .1125 };              // m, half of a coupling's length
 static pipes::Book book;
 static unsigned changes = 0;
 static int pipe[KINDS], coupling[KINDS], elbow[KINDS], tee[KINDS], bar[KINDS];
+static int body[KINDS] = { -1, -1, -1 }, cap[KINDS] = { -1, -1, -1 }, meter[KINDS] = { -1, -1, -1 }, stem = -1;
+static const char* const VALVE[KINDS] = { "Water shutoff valve", "", "Gas shutoff valve" }, * const METER[KINDS] = { "Water meter", "", "Gas meter" };
 static std::map<uint32_t, pipes::Book::State> state;               // by a building's stub
 static struct { unsigned at = 0; Kind kind = WATER; double a[3] = {}, b[3] = {}; } ghost;      // the pipe in the hands, where it would go
+static struct { unsigned at = 0; Valve v; } ghost_valve;
+static struct { unsigned at = 0; uint32_t on = 0; Kind kind = WATER; } ghost_meter;
 
 const pipes::Book& Book() { return book; }
 unsigned Changes() { return changes; }
 void Open(pipes::Book was) {
-    book = std::move(was); book.Tidy(); state.clear(); ghost.at = 0; changes++;
+    book = std::move(was); book.Tidy(); state.clear(); ghost.at = ghost_valve.at = ghost_meter.at = 0; changes++;
     for (int k = 0; k < KINDS; k++) {
         const std::string s = std::string("util_") + SORTS[k].id;
         pipe[k] = Model((s + "_pipe_piece.mesh").c_str()); coupling[k] = Model((s + "_coupling_piece.mesh").c_str()); elbow[k] = Model((s + "_elbow_piece.mesh").c_str());
         tee[k] = Model((s + "_tee_piece.mesh").c_str()); bar[k] = Model((s + "_bar.mesh").c_str());
     }
+    body[WATER] = Model("util_water_valve_body.mesh"); cap[WATER] = Model("util_water_valve_cap.mesh"); meter[WATER] = Model("util_water_meter_piece.mesh");
+    body[GAS] = Model("util_gas_valve_body.mesh"); cap[GAS] = Model("util_gas_valve_cap.mesh"); meter[GAS] = Model("util_gas_meter_piece.mesh");
+    stem = Model("util_valve_stem.mesh");
 }
 static Joint* OfThing(uint32_t on, Kind k) { for (Joint& j : book.joints) if (on && j.on == on && j.kind == k) return &j; return nullptr; }
-static bool Buried(const Joint& j) { return High(j.at.x, j.at.z) > j.at.y + SORTS[j.kind].wide / 2 + .08; }
+static bool Under(const V& p, Kind k) { return High(p.x, p.z) > p.y + SORTS[k].wide / 2 + .08; }
+static bool Buried(const Joint& j) { return Under(j.at, j.kind); }
 static void Work() {                                               // which stubs have it now
     std::map<uint32_t, pipes::Book::State> now;
     book.off = offmap::Off();
@@ -48,13 +59,24 @@ pipes::Book::State Works(uint32_t on, Kind k, std::string* why) {
     return s;
 }
 void Switched() { Work(); changes++; }
+// A building of another mod that is known from the save, and that its mod has not brought today. It may be off for one session only
+static bool Awaited(uint32_t id) { const auto& g = ends::Guests(); return id >= ends::GUESTS && std::any_of(g.begin(), g.end(), [&](const ends::Guest& o) { return o.end.id == id && !o.here; }); }
 void Tick() {
     if (ticks % 30 == 11 && ticks > 90) {
-        for (const ends::End& e : ends::All()) for (int k = 0; k < KINDS; k++) if (e.stub[k].there) book.Stub((Kind)k, e.id, { e.stub[k].at[0], e.stub[k].at[1], e.stub[k].at[2] }, e.stub[k].gives);
+        for (const ends::End& e : ends::All()) for (int k = 0; k < KINDS; k++) {
+            const bool guest = e.id >= ends::GUESTS;
+            const auto &s = e.stub[k], &o = e.out_[k];
+            if (s.there) book.Stub((Kind)k, e.id, { s.at[0], s.at[1], s.at[2] }, s.gives, 0, o.there, guest ? KEEPS : 0);
+            else if (guest && OfThing(e.id, (Kind)k)) { book.Off(e.id, (Kind)k); changes++; }      // its mod has brought it again without this one
+            if (o.there) book.Stub((Kind)k, e.id, { o.at[0], o.at[1], o.at[2] }, false, 1, true);
+        }
         if (ticks > 900) {                                         // by now everything that was saved has come back
             std::vector<uint32_t> gone;
-            for (const Joint& j : book.joints) if (j.on && !ends::Of(j.on)) gone.push_back(j.on);
-            for (const uint32_t on : gone) book.Gone(on);
+            for (const Joint& j : book.joints) if (j.on && !ends::Of(j.on) && !Awaited(j.on)) gone.push_back(j.on);
+            for (const uint32_t on : gone) {
+                for (const Meter& m : book.meters) if (const Joint* j = m.on == on ? OfThing(on, m.kind) : nullptr) { const double low[3] = { j->at.x, std::max(High(j->at.x, j->at.z), j->at.y) + .05, j->at.z }; goods::Put(m.kind == GAS ? goods::GAS_METER : goods::WATER_METER, low, 0); }      // its building is gone: it lies there
+                book.Gone(on);
+            }
         }
     }
     if (ticks % 60 == 23) Work();
@@ -114,6 +136,48 @@ static void Fit(const Joint& j) {                                  // what sits 
     }
     for (const auto& v : d) stub(v);
 }
+// ---- valves and meters
+static bool Way(const Valve& v, double d[3]) {                     // along its pipe
+    const Pipe* p = book.Find(v.pipe);
+    const Joint *a = p ? book.Of(p->end[0]) : nullptr, *b = p ? book.Of(p->end[1]) : nullptr;
+    if (!a || !b) return false;
+    const double l = std::max(1e-6, rope::Far(a->at, b->at));
+    d[0] = (b->at.x - a->at.x) / l; d[1] = (b->at.y - a->at.y) / l; d[2] = (b->at.z - a->at.z) / l;
+    return true;
+}
+static double Top(const Valve& v, const V& at, Kind k) { return Under(at, k) ? High(at.x, at.z) : v.top; }      // level with the ground once the trench is filled
+static void DrawValve(const Valve& v, Kind k) {
+    double d[3];
+    if (!Way(v, d)) return;
+    const V at = book.Place(v);
+    const double top = Top(v, at, k), flat = std::max(1e-6, std::hypot(d[0], d[2])), mid[3] = { at.x, at.y, at.z }, up[3] = { -d[1] * d[0] / flat, flat, -d[1] * d[2] / flat };
+    game::Draw(site, cap[k], Upright(at.x, top + .015, at.z, std::atan2(d[0], d[2]) + (v.shut ? 1.5707963 : 0)));
+    if (Under(at, k)) return;
+    game::Draw(site, body[k], Along(mid, d, up));
+    const double low[3] = { at.x, at.y + .12, at.z }, high[3] = { at.x, top - .17, at.z };
+    if (high[1] > low[1]) DrawBar(stem, low, high, .08);
+}
+static bool Metered(uint32_t on, Kind k, Pose* p) {                // it stands over the stub, its face away from the building
+    const Joint* j = OfThing(on, k);
+    const ends::End* e = ends::Of(on);
+    if (!j || !e) return false;
+    const double d[2] = { j->at.x - e->at[0], j->at.z - e->at[2] };
+    double s[2], out[2] = { d[0], d[1] };
+    for (int i = 0; i < 2; i++) s[i] = d[0] * e->axis[i][0] + d[1] * e->axis[i][2];
+    const int w = std::fabs(s[0]) - e->half[0] >= std::fabs(s[1]) - e->half[1] ? 0 : 1;
+    if (std::hypot(e->axis[w][0], e->axis[w][2]) > .5) for (int i = 0; i < 2; i++) out[i] = e->axis[w][i * 2] * (s[w] < 0 ? -1 : 1);
+    double way[2] = { out[0], out[1] };
+    if (const auto on_it = book.At(j->id); !on_it.empty()) { const V o = book.Other(*on_it[0], j->id); way[0] = o.x - j->at.x; way[1] = o.z - j->at.z; }
+    *p = Upright(j->at.x, Buried(*j) ? High(j->at.x, j->at.z) : Beside(j->at, way[0], way[1], High), j->at.z, std::atan2(out[0], out[1]));
+    return true;
+}
+static Kind KindOf(const Valve& v) { const Pipe* p = book.Find(v.pipe); return p ? p->kind : WATER; }
+std::vector<Fitted> In() {
+    std::vector<Fitted> out;
+    for (const Valve& v : book.valves) out.push_back({ KindOf(v) == GAS ? "util.gas_valve" : "util.water_valve", book.Place(v) });
+    for (const Meter& m : book.meters) if (const Joint* j = OfThing(m.on, m.kind)) out.push_back({ m.kind == GAS ? "util.gas_meter" : "util.water_meter", j->at });
+    return out;
+}
 void Draw() {
     const auto seen = [](const V& p) { return std::hypot(p.x - me[0], p.z - me[2]) < 160; };
     for (const Pipe& p : book.pipes) {
@@ -125,11 +189,19 @@ void Draw() {
     for (const Joint& j : book.joints) {
         if (!seen(j.at)) continue;
         if (j.on) {                                                // the stub, and a riser of its color that stands out of the ground over it
-            const double top = std::max(High(j.at.x, j.at.z), j.at.y) + RISER, a[3] = { j.at.x, j.at.y, j.at.z }, b[3] = { j.at.x, top, j.at.z };
-            DrawBar(bar[j.kind], a, b, SORTS[j.kind].wide * .8);
+            const ends::End* e = ends::Of(j.on);
+            const bool metered = book.MeterOn(j.on, j.kind) != nullptr;
+            Pose m;
+            double top = std::max(High(j.at.x, j.at.z), j.at.y) + RISER;
+            if (metered && Metered(j.on, j.kind, &m)) { top = m.at[1]; game::Draw(site, meter[j.kind], m); }
+            const double a[3] = { j.at.x, j.at.y, j.at.z }, b[3] = { j.at.x, top, j.at.z };
+            if (!e || metered || (e->drawn && e->what != places::BASIN)) DrawBar(bar[j.kind], a, b, SORTS[j.kind].wide * (metered ? .3 : .8));
         }
         if (!Buried(j)) Fit(j);
     }
+    for (const Valve& v : book.valves) if (seen(book.Place(v))) DrawValve(v, KindOf(v));
+    if (Pose m; ghost_meter.at && ticks - ghost_meter.at < 2 && Metered(ghost_meter.on, ghost_meter.kind, &m)) game::Draw(site, meter[ghost_meter.kind], m);
+    if (ghost_valve.at && ticks - ghost_valve.at < 2) DrawValve(ghost_valve.v, KindOf(ghost_valve.v));
     if (ghost.at && ticks - ghost.at < 2) Long(pipe[ghost.kind], ghost.a, ghost.b, PIECE, 1);
 }
 
@@ -170,7 +242,69 @@ static Plan From(const Joint& f, Kind k) {                         // a piece fr
     if (p.no.empty() && p.other && !book.No(k, p.other->id, f.at, High).empty()) p.no = "It does not go on well from there: try another way";
     return p;
 }
+static bool HeldValve(goods::Kind g, HandHeld* h) {
+    const Kind k = g == goods::GAS_VALVE ? GAS : WATER;
+    const char* up = work::ClimbWord();
+    uint32_t pipe_ = 0;
+    double best = .6, along = 0, l = 0;
+    bool deep = false;
+    const Joint *a = nullptr, *b = nullptr;
+    for (const Pipe& p : book.pipes) if (p.kind == k) {
+        const Joint *u = book.Of(p.end[0]), *v = book.Of(p.end[1]);
+        if (!u || !v) continue;
+        const double m = rope::Far(u->at, v->at);
+        for (double t = 0; t <= m; t += .1) {
+            const V q{ u->at.x + (v->at.x - u->at.x) * t / m, u->at.y + (v->at.y - u->at.y) * t / m, u->at.z + (v->at.z - u->at.z) * t / m };
+            const double w[3] = { q.x, q.y, q.z };
+            if (Far(w) >= ARM) continue;
+            if (Under(q, k)) { deep = true; continue; }
+            if (const double o = Aside(q); o < best) { best = o; pipe_ = p.id; along = t; l = m; a = u; b = v; }
+        }
+    }
+    const char* const HINT = "It goes into the pipe. Its lid comes level with the ground, and there you open and shut it";
+    if (!pipe_) { Card(goods::Title(g), deep ? "The pipe is under the ground here. Dig it free first" : Says("Take it to a %s pipe that lies open in its trench", SORTS[k].id), nullptr, up, HINT); return true; }
+    const double x = a->at.x + (b->at.x - a->at.x) * along / l, z = a->at.z + (b->at.z - a->at.z) * along / l;
+    if (double w[2]; plan::Wanted(k == GAS ? "util.gas_valve" : "util.water_valve", x, z, 1, w)) {      // it goes where the plan has it
+        const double flat = std::max(1e-6, rope::Flat(a->at, b->at)), t = ((w[0] - a->at.x) * (b->at.x - a->at.x) + (w[1] - a->at.z) * (b->at.z - a->at.z)) / flat / flat * l;
+        if (t >= 0 && t <= l) along = t;
+    }
+    Valve v{ 0, pipe_, along, 0, false };
+    std::string no = book.NoValve(pipe_, &v.along);
+    const V at = book.Place(v);
+    if (no.empty() && Under(at, k)) no = "The pipe is under the ground here. Dig it free first";
+    v.top = Beside(at, b->at.x - a->at.x, b->at.z - a->at.z, High);
+    if (no.empty()) { ghost_valve.at = ticks; ghost_valve.v = v; }
+    Card(goods::Title(g), work::Share() > 0 ? Says("Putting it in, %.0f%%", work::Share() * 100) : no.empty() ? "It goes into the pipe here" : no, no.empty() ? "Hold to put it in" : nullptr, up, HINT);
+    if (!no.empty() || !work::Takes(0x50000000 + pipe_, 1.6, h->work_held != 0) || !book.SetValve(pipe_, v.along, v.top)) return true;
+    goods::UseUp(); work::Changed();
+    changes++; Work();
+    return true;
+}
+static bool HeldMeter(goods::Kind g, HandHeld* h) {
+    const Kind k = g == goods::GAS_METER ? GAS : WATER;
+    const char* up = work::ClimbWord();
+    const Joint* at = nullptr;
+    double best = .6;
+    for (const Joint& j : book.joints) if (j.on && j.kind == k && !j.gives) {
+        const ends::End* e = ends::Of(j.on);
+        const V top{ j.at.x, std::max(High(j.at.x, j.at.z), j.at.y) + RISER, j.at.z };
+        const double p[3] = { top.x, top.y, top.z };
+        if (e && !e->what && Far(p) < ARM && Aside(top) < best) { best = Aside(top); at = &j; }
+    }
+    const char* const HINT = "It shows whether it runs. A building works without one as well";
+    if (!at) { Card(goods::Title(g), Says("Take it to where the %s pipe comes to a building", SORTS[k].id), nullptr, up, HINT); return true; }
+    const bool has = book.MeterOn(at->on, k) != nullptr;
+    const uint32_t on = at->on;
+    if (!has) { ghost_meter.at = ticks; ghost_meter.on = on; ghost_meter.kind = k; }
+    Card(goods::Title(g), work::Share() > 0 ? Says("Putting it on, %.0f%%", work::Share() * 100) : has ? "There is one already" : ends::Of(on)->title, has ? nullptr : "Hold to put it on", up, HINT);
+    if (has || !work::Takes(0x60000000 + at->id, 1.6, h->work_held != 0) || !book.SetMeter(on, k)) return true;
+    goods::UseUp(); work::Changed();
+    changes++;
+    return true;
+}
 bool Held(goods::Kind g, HandHeld* h) {
+    if (g == goods::WATER_VALVE || g == goods::GAS_VALVE) return HeldValve(g, h);
+    if (g == goods::WATER_METER || g == goods::GAS_METER) return HeldMeter(g, h);
     const Kind k = g == goods::WATER ? WATER : g == goods::SEWER ? SEWER : GAS;
     if (g != goods::WATER && g != goods::SEWER && g != goods::GAS) return false;
     const char* up = work::ClimbWord();
@@ -204,11 +338,91 @@ bool Held(goods::Kind g, HandHeld* h) {
     changes++; Work();
     return true;
 }
-bool Empty(bool held) {
-    // a stub first: how it is with that
+static pipes::Book::State StateOf(uint32_t joint) { const auto i = state.find(joint); return i == state.end() ? pipes::Book::State{} : i->second; }
+// The catch basin and the regulator station have a card of their own
+static bool AtFixture(double best) {
+    const ends::End* e = nullptr;
+    for (const ends::End& o : ends::All()) if (o.what == places::BASIN || o.what == places::STATION) {
+        const double p[3] = { o.at[0], o.at[1] + (o.what == places::BASIN ? o.high : .6), o.at[2] };
+        if (Far(p) < 3 && host::Off(p) < best) { best = host::Off(p); e = &o; }
+    }
+    if (!e) return false;
+    Kind k = SEWER;                                                // a station of another mod may be one for water
+    if (e->what == places::STATION) for (int i = 0; i < KINDS; i++) if (e->out_[i].there) k = (Kind)i;
+    const Joint *j = nullptr, *bare = nullptr;                     // one with pipe on it goes first
+    for (const Joint& o : book.joints) if (o.on == e->id && o.kind == k) { if (book.At(o.id).empty()) bare = &o; else if (!j || StateOf(o.id).has) j = &o; }
+    if (!j && !bare) return false;
+    const pipes::Book::State s = j ? StateOf(j->id) : pipes::Book::State{};
+    std::string says, hint;
+    if (bare) if (const double deep = High(bare->at.x, bare->at.z) - bare->at.y; deep > .15) hint = Says("Pipe is joined %.1f m under the ground: dig it free there", deep);
+    if (e->what == places::BASIN) {
+        const drains::State water = drains::Of(e->id);
+        says = s.has ? water == drains::RUNS ? "Water runs in" : water == drains::LOW ? "It is connected to the sewer, but the water stands lower than its grate" : "It is connected to the sewer" : "Not connected. " + book.Why((j ? j : bare)->id, s);
+        if (!j && hint.empty()) hint = "Sewer pipe goes on at its green outlet";
+    } else says = !j ? Says("No pipe is connected to it. One side goes to the %s main, the other to the street", SORTS[k].id) : !s.has ? book.Why(j->id, s) : bare ? "It works. No pipe goes on from its other side yet" : k == GAS ? "Gas goes through it" : "It works";
+    Card(e->title.c_str(), says, nullptr, nullptr, hint.empty() ? nullptr : hint.c_str());
+    return true;
+}
+static bool AtValve(double best, bool pressed) {                   // its lid
+    const Valve* v = nullptr;
+    for (const Valve& o : book.valves) {
+        const V p = book.Place(o), top{ p.x, Top(o, p, KindOf(o)), p.z };
+        const double w[3] = { top.x, top.y, top.z };
+        if (!Under(p, KindOf(o)) && Aside(p) < Aside(top)) continue;      // one looks at its body down in the trench
+        if (Far(w) < 3 && Aside(top) < best) { best = Aside(top); v = &o; }
+    }
+    if (!v) return false;
+    const Kind k = KindOf(*v);
+    Card(VALVE[k], v->shut ? "It is shut. Nothing comes through" : "It is open", v->shut ? "Open it" : "Shut it", work::ClimbWord());
+    if (!pressed) return true;
+    book.Turn(v->id); work::Changed();
+    Switched();
+    return true;
+}
+static bool AtMeter(double best, bool held) {
+    const Meter* m = nullptr;
+    for (const Meter& o : book.meters) if (Pose p; Metered(o.on, o.kind, &p)) {
+        double w[3];
+        const double face[3] = { .19, o.kind == GAS ? .5 : .46, .05 };
+        Local(p, face, w);
+        if (Far(w) < 3 && host::Off(w) < best) { best = host::Off(w); m = &o; }
+    }
+    if (!m) return false;
+    const uint32_t id = m->id;
+    const Kind k = m->kind;
+    std::string why;
+    const bool runs = Works(m->on, k, &why).has;
+    const ends::End* e = ends::Of(m->on);
+    Card((std::string(METER[k]) + (e ? ": " + e->title : "")).c_str(), work::Share() > 0 ? Says("%.0f%%", work::Share() * 100) : runs ? "It runs" : "It does not run", "Hold to take it off", work::ClimbWord(), runs ? nullptr : why.c_str());
+    if (!work::Takes(0x70000000 + id, 1.4, held) || !book.TakeMeter(id)) return true;
+    goods::Give(k == GAS ? goods::GAS_METER : goods::WATER_METER); work::Changed();
+    changes++;
+    return true;
+}
+static bool AtBody(bool held) {                                    // a valve whose pipe lies open: it can be taken out again
+    const Valve* v = nullptr;
+    double best = .22;
+    for (const Valve& o : book.valves) {
+        const V p = book.Place(o);
+        const double w[3] = { p.x, p.y, p.z };
+        if (!Under(p, KindOf(o)) && Far(w) < ARM && Aside(p) < best) { best = Aside(p); v = &o; }
+    }
+    if (!v) return false;
+    const uint32_t id = v->id;
+    const Kind k = KindOf(*v);
+    Card(VALVE[k], work::Share() > 0 ? Says("%.0f%%", work::Share() * 100) : "It sits in the pipe. Its lid on top opens and shuts it", "Hold to take it out", work::ClimbWord());
+    if (!work::Takes(0x58000000 + id, 1.4, held) || !book.TakeValve(id)) return true;
+    goods::Give(k == GAS ? goods::GAS_VALVE : goods::WATER_VALVE); work::Changed();
+    changes++; Work();
+    return true;
+}
+bool Empty(bool pressed, bool held) {
+    if (AtValve(.25, pressed) || AtMeter(.35, held) || AtFixture(.4)) return true;
+    // a stub: how it is with that
     const Joint* at = nullptr;
     double best = .35;
-    for (const Joint& j : book.joints) if (j.on) {
+    for (const Joint& j : book.joints) if (j.on && !book.MeterOn(j.on, j.kind)) {
+        if (const ends::End* e = ends::Of(j.on); e && e->what == places::BASIN) continue;
         const V top{ j.at.x, std::max(High(j.at.x, j.at.z), j.at.y) + RISER * .6, j.at.z };
         const double p[3] = { top.x, top.y, top.z };
         if (Far(p) < 3 && Aside(top) < best) { best = Aside(top); at = &j; }
@@ -219,11 +433,11 @@ bool Empty(bool held) {
         const double deep = High(at->at.x, at->at.z) - at->at.y;
         const std::string hint = deep > .15 && book.At(at->id).empty() ? Says("Its stub lies %.1f m under the ground: dig it free", deep) : "";
         if (at->gives) { Card(title.c_str(), book.At(at->id).empty() ? "The main. Lay pipe from here to a building" : "The main. A pipe leads away from it", nullptr, nullptr, hint.empty() ? nullptr : hint.c_str()); return true; }
-        const auto i = state.find(at->id);
-        const pipes::Book::State s = i == state.end() ? pipes::Book::State{} : i->second;
+        const pipes::Book::State s = StateOf(at->id);
         Card(title.c_str(), s.has ? "It works" : book.Why(at->id, s), nullptr, nullptr, hint.empty() ? nullptr : hint.c_str());
         return true;
     }
+    if (AtBody(held)) return true;
     // a pipe that lies open: it can be taken up again, from an end of the run
     const Pipe* p = nullptr;
     best = .22;
@@ -239,6 +453,7 @@ bool Empty(bool held) {
     if (!p) return false;
     const uint32_t id = p->id;
     const Kind k = p->kind;
+    if (book.On(id)) { Card((std::string(SORTS[k].name) + " pipe").c_str(), "A valve sits in it. Take that out first, then the pipe comes up", nullptr, work::ClimbWord()); return true; }
     Card((std::string(SORTS[k].name) + " pipe").c_str(), work::Share() > 0 ? Says("%.0f%%", work::Share() * 100) : "It lies open. It works once there are 30 cm of ground over it", "Hold to take it up", work::ClimbWord());
     if (!work::Takes(0xF0000 + id, 1.2, held)) return true;
     book.Take(id);

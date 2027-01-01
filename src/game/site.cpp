@@ -5,11 +5,10 @@ namespace game {
 const MLApi* ml = nullptr;
 const char* mod = "";
 const GameBuild* B = nullptr;
-static void (*orig_frame)(uintptr_t);
+static void* orig_frame;
 static void (*draw_cb)(uintptr_t);
 
-static void Frame(uintptr_t site) {
-    orig_frame(site);
+static void Ours(uintptr_t site) {
     __try {
         if (draw_cb) draw_cb(site);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -17,6 +16,9 @@ static void Frame(uintptr_t site) {
         ml->Log(mod, "drawing failed. What this mod draws is off until the game is started again");
     }
 }
+
+static void Frame(uintptr_t site) { ((void (*)(uintptr_t))orig_frame)(site); Ours(site); }
+static void* FrameGives(void* to, uintptr_t site) { void* r = ((void* (*)(void*, uintptr_t))orig_frame)(to, site); Ours(site); return r; }
 
 static bool Off(const char* why, const char* what) {
     ml->Log(mod, why, what);
@@ -36,7 +38,7 @@ bool Init(const MLApi* api, const char* name, void (*on_draw)(uintptr_t)) {
         { "lift choice", b->lift_choose }, { "lift", b->lift }, { "prompt", b->prompt_fn }, { "stuck", b->stuck_fn }, { "footprint", b->foot }, { "send back", b->send_back }, { "placing", b->place_at }, { "making", b->make }, { "giving", b->give } };
     for (const auto& a : all) if (!Matches(ml->game, a.r)) return Off("off: the game's %s routine is not what was expected", a.what);
 
-    if (!ml->HookCall(mod, b->frame.site, b->frame.target, (void*)&Frame, (void**)&orig_frame))
+    if (!ml->HookCall(mod, b->frame.site, b->frame.target, b->frame_gives ? (void*)&FrameGives : (void*)&Frame, &orig_frame))
         return Off("off: %s could not be hooked", "the drawing call");
     B = b;
     if (!HookPrompt()) ml->Log(mod, "the game's own prompt goes on calling the tools rocks");
@@ -51,11 +53,20 @@ static bool Read(uintptr_t at, char* out, size_t n) {
     memcpy(out, t.p, (size_t)t.n); out[t.n] = 0;
     return true;
 }
+static bool ReadName(uintptr_t at, char* out, size_t n) {
+    if (!B->plain_names) return Read(at, out, n);
+    const char* p = At<const char*>(at);
+    const size_t k = p ? strnlen(p, n) : n;
+    *out = 0;
+    if (!k || k >= n) return false;
+    memcpy(out, p, k); out[k] = 0;
+    return true;
+}
 static bool ReadFiles(uintptr_t site, char* file, char* save, char* title, size_t n) {
     __try {
         Read(site + B->site_name, title, n);
-        Read(site + B->site_save, save, n);
-        return Read(site + B->site_file, file, n) && !strstr(file, "/data/ui/");
+        ReadName(site + B->site_save, save, n);
+        return ReadName(site + B->site_file, file, n) && !strstr(file, "/data/ui/");
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 bool SiteFiles(uintptr_t site, std::string* file, std::string* save, std::string* title) {

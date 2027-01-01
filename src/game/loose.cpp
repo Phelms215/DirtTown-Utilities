@@ -46,30 +46,31 @@ bool RockGo(uintptr_t site, size_t i, const float speed[3]) {
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
     return true;
 }
+static uintptr_t Arms(uintptr_t site) { return B->arms ? At<uintptr_t>(site + B->arms) : site; }
 int Carried(uintptr_t site) {
-    if (!B) return -1;
-    const int body = At<int>(site + B->carried);
+    if (!B || !Arms(site)) return -1;
+    const int body = At<int>(Arms(site) + B->carried);
     if (body == -1) return -1;
     for (size_t i = 0; i < Rocks(site); i++) if (At<int>(Rock(site, i)) == body) return (int)i;
     return -1;
 }
-Grip& HeldBy(uintptr_t site) { return At<Grip>(site + B->grip); }
+Grip& HeldBy(uintptr_t site) { return At<Grip>(Arms(site) + B->grip); }
 // The game has a list of the carried piece's corners for the arms alone, and keeps the palms off the box they make. It makes a new one
 // each time something is lifted.
 void HandsOnIt(uintptr_t site) {
-    if (!B || !site) return;
-    const uintptr_t list = B->grip + sizeof(Grip);
-    float* c = At<float*>(site + list);
-    const uint64_t n = At<uint64_t>(site + list + 8);
+    if (!B || !site || !Arms(site)) return;
+    const uintptr_t list = Arms(site) + B->grip + sizeof(Grip);
+    float* c = At<float*>(list);
+    const uint64_t n = At<uint64_t>(list + 8);
     if (!c || n > 256) return;
     for (uint64_t i = 0; i < n; i++, c += 4) for (int k = 0; k < 2; k++) c[k] = std::fmin(std::fmax(c[k], -.01f), .01f);
 }
 void HoldOn(uintptr_t site, bool on) {
     constexpr float FAR_OFF = 1.5;
     static float was = 0;
-    if (!B || !site) return;
+    if (!B || !site || !Arms(site)) return;
     float& hold = At<float>(site + B->hold);
-    if (on && At<uint8_t>(site + B->squat) == 1) At<uint8_t>(site + B->squat) = 0;
+    if (uint8_t& squat = At<uint8_t>(Arms(site) + B->squat); on && squat == 1) squat = 0;
     if (on && hold > .01f && hold < FAR_OFF) { was = hold; hold = FAR_OFF; }
     else if (!on && was > 0 && hold == FAR_OFF) hold = was;
 }
